@@ -1,70 +1,72 @@
-# rFactor 2 GMT / SCN / Material-JSON für Blender
+# rFactor 2 GMT / SCN / Material JSON for Blender
 
-Blender-Addon zum direkten **Import und Export** von rFactor-2-Streckendaten, ohne Umweg über 3DSimed:
+Blender add-on to **import and export** rFactor 2 track data directly, without going through 3DSimEd:
 
-- **GMT** (gMotor2-Meshes): Import und Export mit Normalen, 4 UV-Sets, Vertex-Farben, Tangenten und Kollisionstabelle.
-- **SCN** (Szene): Import über SearchPath/Locations-Ordner. Der Export ist verlustfrei, nur Änderungen werden in den Originaltext eingetragen.
-- **Material-JSON** (MaterialPath, rF2 Material Editor): Alle Felder lassen sich in Blender bearbeiten. Geschrieben wird im Format des Material Editors.
+- **GMT** (gMotor2 meshes): import and export with normals, 4 UV sets, vertex colours, tangents and collision table.
+- **SCN** (scene): import via SearchPath / Locations folder. Lossless export: only changes are patched into the original text.
+- **Material JSON** (MaterialPath, rF2 Material Editor): every field can be edited in Blender. Files are written in Material Editor format.
 
-Getestet mit Blender 5.2 (ab 4.2 lauffähig). Das GMT-Format ist nicht offiziell dokumentiert und wurde per Reverse Engineering an echten Dateien ermittelt, Details in [`docs/FORMAT.md`](docs/FORMAT.md).
+Tested with Blender 5.2 (works from 4.2). The GMT format is not officially documented; it was reverse engineered from real files, see [`docs/FORMAT.md`](docs/FORMAT.md).
 
-> ⚠️ Die Ausgabe wurde gegen Original-Dateien geprüft (byte-identische Round-Trips), aber **nicht in rFactor 2 selbst getestet**. Erste Exporte zuerst mit „Chosen Folder“ in einen eigenen Ordner schreiben und in ModDev bzw. im Material Editor prüfen.
+> ⚠️ Output has been verified against original files (byte-identical round trips), but **not tested in rFactor 2 itself**. Do your first exports with "Chosen Folder" into a separate folder and check them in ModDev / the Material Editor.
 
 ## Installation
 
-1. Zip bauen: `python tools/build.py` → `dist/rf2_gmt_importer-<version>.zip`. Alternativ eine fertige Zip aus den Releases nehmen.
-2. In Blender: *Bearbeiten → Einstellungen → Add-ons → ⌄ → Install from Disk…* und die Zip auswählen.
+1. Download the zip from the [Releases](../../releases), or build it yourself: `python tools/build.py` → `dist/rf2_gmt_importer-<version>.zip`.
+2. In Blender: *Edit → Preferences → Add-ons → ⌄ → Install from Disk…* and select the zip.
 
-## Benutzung
+## Usage
 
 ### Import
-- *Datei → Importieren → rFactor 2 GMT (.gmt)*: einzelne oder mehrere GMTs, auch per Drag & Drop.
-- *Datei → Importieren → rFactor 2 Scene (.scn)*: alle Instanzen einer SCN. Der Locations-Ordner (`ModDev\Locations`) wird automatisch erkannt oder im Dialog angegeben.
-- Material-JSONs aus dem `MaterialPath` werden immer mitgelesen. „JSON Material Preview“ zeigt sie zusätzlich als Blender-Material an (Näherung).
+- *File → Import → rFactor 2 GMT (.gmt)*: one or more GMTs, drag & drop works too.
+- *File → Import → rFactor 2 Scene (.scn)*: all instances of an SCN. The Locations folder (`ModDev\Locations`) is detected automatically or can be set in the dialog.
+- Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" additionally shows them as Blender materials (approximation).
 
-### Bearbeiten
-- **Material-Eigenschaften → rFactor 2 Material (JSON)**: Shader, Texturen pro Slot, UV-Kanal pro Map (`UV_A`–`UV_D`, `WorldPlanar`), UV-Scale, alle Parameter, Blend-Modi und Flags. Außerdem: Shader wechseln, Slots hinzufügen oder entfernen, JSON anlegen, laden oder zurücksetzen.
-- **Objekt-Eigenschaften → rFactor 2 Instance (SCN)**: Instanz-Eigenschaften wie `CollTarget`, `HATTarget`, `LODOut`, `Render` usw.
-- **Objekt → rFactor 2: Select Modified / Mark as Unchanged**.
+### Editing
+- **Material Properties → rFactor 2 Material (JSON)**: shader, textures per slot, UV channel per map (`UV_A`–`UV_D`, `WorldPlanar`), UV scale, all parameters, blend modes and flags. Also: switch shader, add/remove slots, create/load/revert JSON.
+- **Object Properties → rFactor 2 Instance (SCN)**: instance properties such as `CollTarget`, `HATTarget`, `LODOut`, `Render` etc.
+- **Object → rFactor 2: Select Modified / Mark as Unchanged**.
 
 ### Export
-*Datei → Exportieren → rFactor 2 (.gmt / .scn / .json)*. GMT, SCN und JSON sind einzeln wählbar.
+*File → Export → rFactor 2 (.gmt / .scn / .json)*. GMT, SCN and JSON can be selected individually.
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| Write To | *Original Files* (mit `.bak`) oder *Chosen Folder* |
-| Only Modified | aus = alles. An = nur Objekte, deren Geometrie, UVs oder Materialzuweisung sich geändert hat, umbenannte und neue Objekte sowie bearbeitete JSONs |
-| Renamed Objects → Instance / GMT | Umbenennungen werden in SCN, `IncludeIns`-Verweise und GMT-Dateinamen übernommen |
-| Remove Deleted Objects from SCN | Instanzen gelöschter Objekte entfernen (standardmäßig aus) |
+| Write To | *Original Files* (with `.bak`) or *Chosen Folder* |
+| Only Modified | off = everything. On = only objects whose geometry, UVs or material assignment changed, renamed and new objects, and edited JSONs |
+| Renamed Objects → Instance / GMT | renames are applied to the SCN, `IncludeIns` references and GMT file names |
+| Remove Deleted Objects from SCN | remove instances of deleted objects (off by default) |
 
-Die Vergleichsbasis für „Only Modified“ ist in der .blend gespeichert. Sie entspricht dem Stand beim letzten Import bzw. beim letzten Export an den Originalort und gilt über Sitzungen hinweg. Änderungen an den Dateien außerhalb von Blender kennt sie nicht.
+The baseline for "Only Modified" is stored in the .blend file. It is the state at the last import or the last export to the original location, and it persists across sessions. It does not know about changes made to the files outside Blender.
 
-## Grenzen
-- Höchstens **65.535 Vertices pro GMT** (16-Bit-Indizes im Format).
-- **MAS-Archive** werden nicht gelesen, die GMTs müssen entpackt vorliegen.
-- Die JSON-Vorschau in Blender ist eine Näherung der rF2-Shader.
-- Shader-Vorlagen gibt es nur für Shader, die im Track oder in `shader_templates.json` vorkommen (L2DIFFUSET0, L2IBLROAD, L2IBLTERRAIN, L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2DIGITALFLAGEMISSIVE). Die mitgelieferten Vorlagen enthalten die Struktur der Shader mit neutralen Standardwerten; Vorlagen aus dem MaterialPath des geladenen Tracks haben Vorrang.
+Material JSONs are only written for materials that have one (imported from the MaterialPath or created in the panel). An unchanged JSON is never rewritten in place.
 
-## Prüfwerkzeuge
-Ohne Blender lauffähig, `numpy` wird benötigt:
+## Limitations
+- Max. **65,535 vertices per GMT** (16-bit indices in the format).
+- **MAS archives** are not read; GMTs must be unpacked.
+- The JSON preview in Blender is an approximation of the rF2 shaders.
+- Shader templates exist only for shaders found in the loaded track or in `shader_templates.json` (L2DIFFUSET0, L2IBLROAD, L2IBLTERRAIN, L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2DIGITALFLAGEMISSIVE). The bundled templates contain the shader structure with neutral default values; templates from the loaded track's MaterialPath take precedence.
+
+## Verification tools
+Run without Blender, `numpy` required:
 
 ```
-python tools/check_gmt_roundtrip.py  <Ordner mit .gmt>
-python tools/check_json_roundtrip.py <Materials-Ordner>
-python tools/check_scn_roundtrip.py  <Datei.scn>
+python tools/check_gmt_roundtrip.py  <folder with .gmt>
+python tools/check_json_roundtrip.py <Materials folder>
+python tools/check_scn_roundtrip.py  <file.scn>
 ```
 
-Sie lesen die Dateien ein, schreiben sie im Speicher neu und vergleichen das Ergebnis mit dem Original.
+They read the files, rewrite them in memory and compare the result with the original.
 
-## Aufbau
-| Datei | Inhalt |
+## Layout
+| File | Contents |
 |---|---|
-| `gmt_format.py` | GMT-Parser und -Writer, SCN-Reader |
-| `rf2_export.py` | Blender → GMT, Fingerabdrücke, Export-Operator, SCN-Plan (Umbenennungen, Duplikate) |
-| `rf2_scn.py` | verlustfreier SCN-Patcher |
-| `rf2_matjson.py` | JSON-Speicherung, Editor-Panel, Shaderwechsel |
-| `rf2_jsonfmt.py` | JSON-Writer im Format des rF2 Material Editors |
-| `rf2_materials.py` | Vorschau-Nodes aus JSON |
+| `gmt_format.py` | GMT parser and writer, SCN reader |
+| `rf2_export.py` | Blender → GMT, fingerprints, export operator, SCN plan (renames, duplicates) |
+| `rf2_scn.py` | lossless SCN patcher |
+| `rf2_matjson.py` | JSON storage, editor panel, shader switching |
+| `rf2_jsonfmt.py` | JSON writer in rF2 Material Editor format |
+| `rf2_materials.py` | preview nodes from JSON |
 
-## Lizenz
-GPL-3.0-or-later (wie für Blender-Addons üblich), siehe [LICENSE](LICENSE).
+## License
+GPL-3.0-or-later (as usual for Blender add-ons), see [LICENSE](LICENSE).
