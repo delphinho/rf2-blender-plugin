@@ -8,7 +8,7 @@ Blender add-on to **import and export** rFactor 2 track data directly, without g
 
 Tested with Blender 5.2 (works from 4.2). The GMT format is not officially documented; it was reverse engineered from real files, see [`docs/FORMAT.md`](docs/FORMAT.md).
 
-> ⚠️ Output has been verified against original files (byte-identical round trips), but **not tested in rFactor 2 itself**. Do your first exports with "Chosen Folder" into a separate folder and check them in ModDev / the Material Editor.
+> ✅ Exported files have been tested successfully in rFactor 2 and verified against original files (byte-identical round trips). Exports to the original files keep a `.bak` copy of every overwritten file.
 
 ## Installation
 
