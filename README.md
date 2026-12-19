@@ -20,10 +20,15 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 ### Import
 - *File → Import → rFactor 2 GMT (.gmt)*: one or more GMTs, drag & drop works too.
 - *File → Import → rFactor 2 Scene (.scn)*: all instances of an SCN. The Locations folder (`ModDev\Locations`) is detected automatically or can be set in the dialog.
-- Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" additionally shows them as Blender materials (approximation).
+- Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" additionally shows them as Blender materials (approximation, including BC5 normal maps whose blue channel is reconstructed).
+- **Merge Vertices** (on by default): vertices with the same position become one Blender vertex, so the mesh is connected and easy to edit. Normals, UVs and colours stay per corner, and the two sides of double sided cards stay separate. Turn it off to get exactly the vertices stored in the GMT.
+- **Alpha Cutout**: materials with the chroma key flag get their albedo alpha as a cutout mask in the preview.
+- Moveable objects (pivot/origin in the GMT header) are placed at their position; the object's location is written back as the pivot on export. LOD In is kept.
 
 ### Editing
 - **Material Properties → rFactor 2 Material (JSON)**: shader, textures per slot, UV channel per map (`UV_A`–`UV_D`, `WorldPlanar`), UV scale, all parameters, blend modes and flags. Also: switch shader, add/remove slots, create/load/revert JSON.
+  - Slots are labelled from a built-in table per shader (L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2IBLROAD, L2IBLCURB, L2IBLTERRAIN). Adding a slot offers the slots the shader knows; assigning or removing a texture sets the matching map flag (`NORMALMAP`, `AOSPECMAP`, … and the terrain `ALBEDOMAPS`/`NORMALMAPS` counts). A removed slot is kept as an inactive stub, like the Material Editor does.
+  - **Alpha Cutout** toggle: sets `CUBETF_CHROMAKEY` in the JSON and the chroma key bit in the GMT material, and marks the objects using the material as modified.
 - **Object Properties → rFactor 2 Instance (SCN)**: instance properties such as `CollTarget`, `HATTarget`, `LODOut`, `Render` etc.
 - **Object → rFactor 2: Select Modified / Mark as Unchanged**.
 
@@ -42,10 +47,11 @@ The baseline for "Only Modified" is stored in the .blend file. It is the state a
 Material JSONs are only written for materials that have one (imported from the MaterialPath or created in the panel). An unchanged JSON is never rewritten in place.
 
 ## Limitations
+- Do not enable another add-on that also registers rFactor 2 material properties at the same time.
 - Max. **65,535 vertices per GMT** (16-bit indices in the format).
 - **MAS archives** are not read; GMTs must be unpacked.
 - The JSON preview in Blender is an approximation of the rF2 shaders.
-- Shader templates exist only for shaders found in the loaded track or in `shader_templates.json` (L2DIFFUSET0, L2IBLROAD, L2IBLTERRAIN, L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2DIGITALFLAGEMISSIVE). The bundled templates contain the shader structure with neutral default values; templates from the loaded track's MaterialPath take precedence.
+- Shader templates exist only for shaders found in the loaded track or in `shader_templates.json` (L2DIFFUSET0, L2IBLROAD, L2IBLCURB, L2IBLTERRAIN, L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2DIGITALFLAGEMISSIVE). The bundled templates contain the shader structure with neutral default values; templates from the loaded track's MaterialPath take precedence.
 
 ## Verification tools
 Run without Blender, `numpy` required:

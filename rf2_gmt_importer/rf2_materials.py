@@ -15,6 +15,73 @@ import bpy
 
 UV_LAYER_NAMES = ("UV_A", "UV_B", "UV_C", "UV_D")
 ALBEDO_SLOTS = ("albedomap", "albedoroughmap", "albedoroughamap", "stex0", "diffusemap")
+NORMAL_GROUP = "rF2 Normal Decode"
+
+
+def albedo_entry(mdef):
+    """The texture entry that carries the albedo (and the chroma-key cutout flag)."""
+    texs = [t for t in mdef.get("textures", []) if not t.get("runtime")]
+    for t in texs:
+        if str(t.get("Name", "")).lower() in ALBEDO_SLOTS:
+            return t
+    for t in texs:
+        if t.get("StageType") in ("CUBETST_DIFFUSEMAP", "CUBETST_SRGB") and not t.get("inactive"):
+            return t
+    return texs[0] if texs else None
+
+
+def json_cutout(mdef):
+    t = albedo_entry(mdef)
+    return bool(t and "CUBETF_CHROMAKEY" in (t.get("Flags") or []))
+
+
+def roughness_in_albedo_alpha(mdef, slot_name):
+    pf = mdef.get("preprocessorFlags", {}) or {}
+    flag = any(pf.get(k) not in (None, "@Undef") for k in ("ROUGHNESSALBEDOALPHA", "ROUGHNESSALBEDOLPHA"))
+    return "albedorough" in slot_name or flag
+
+
+def normal_decode_group():
+    """Node group: two-channel (BC5) normal map -> full normal (rebuilds blue from red/green),
+    optional green flip (DirectX -> OpenGL)."""
+    g = bpy.data.node_groups.get(NORMAL_GROUP)
+    if g is not None:
+        return g
+    g = bpy.data.node_groups.new(NORMAL_GROUP, "ShaderNodeTree")
+    g.interface.new_socket("Color", in_out="INPUT", socket_type="NodeSocketColor")
+    g.interface.new_socket("Flip Green", in_out="INPUT", socket_type="NodeSocketFloat")
+    g.interface.new_socket("Color", in_out="OUTPUT", socket_type="NodeSocketColor")
+    N, L = g.nodes, g.links
+    gin, gout = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
+    sep, comb = N.new("ShaderNodeSeparateColor"), N.new("ShaderNodeCombineColor")
+    gin.location, sep.location, comb.location, gout.location = (-1000, 0), (-800, 0), (600, 0), (800, 0)
+    L.new(gin.outputs["Color"], sep.inputs["Color"])
+    k = [0]
+
+    def M(op, a, b=None, c=None):
+        n = N.new("ShaderNodeMath")
+        n.operation = op
+        n.location = (-600 + 120 * k[0], -220)
+        k[0] += 1
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if hasattr(v, "node"):
+                L.new(v, n.inputs[i])
+            else:
+                n.inputs[i].default_value = v
+        return n.outputs[0]
+
+    r, gg = sep.outputs["Red"], sep.outputs["Green"]
+    g2 = M("MULTIPLY_ADD", M("MULTIPLY_ADD", gg, -2.0, 1.0), gin.outputs["Flip Green"], gg)   # G or 1-G
+    x = M("MULTIPLY_ADD", r, 2.0, -1.0)
+    y = M("MULTIPLY_ADD", g2, 2.0, -1.0)
+    z = M("SQRT", M("MAXIMUM", M("SUBTRACT", 1.0, M("ADD", M("MULTIPLY", x, x), M("MULTIPLY", y, y))), 0.0))
+    L.new(r, comb.inputs["Red"])
+    L.new(g2, comb.inputs["Green"])
+    L.new(M("MULTIPLY_ADD", z, 0.5, 0.5), comb.inputs["Blue"])
+    L.new(comb.outputs["Color"], gout.inputs["Color"])
+    return g
 NORMAL_SLOTS = ("normalmap", "normalamap")
 
 
@@ -63,7 +130,15 @@ def _candidates(slot):
     return list(dict.fromkeys(cands))
 
 
-def _uv_source(slot, preflags):
+def _known(slot, shader):
+    from . import rf2_shaders
+    return rf2_shaders.slot(shader, slot) if shader else None
+
+
+def _uv_source(slot, preflags, shader=None):
+    k = _known(slot, shader)
+    if k is not None and k.uv_flag and preflags.get(k.uv_flag) not in (None, "@Null", "@Undef"):
+        return preflags[k.uv_flag]
     pf = {k.upper(): v for k, v in preflags.items()}
     for c in _candidates(slot):
         v = pf.get(c.upper() + "UV")
@@ -72,7 +147,10 @@ def _uv_source(slot, preflags):
     return "UV_A"
 
 
-def _uv_scale(slot, uvscale):
+def _uv_scale(slot, uvscale, shader=None):
+    k = _known(slot, shader)
+    if k is not None and k.scale and k.scale in uvscale:
+        return uvscale[k.scale]
     low = {k.lower(): v for k, v in uvscale.items()}
     cands = _candidates(slot)
     for c in cands:
@@ -153,7 +231,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         uv_nodes[key] = out
         return out
 
-    textures = [t for t in mdef.get("textures", []) if t.get("Texture") and not t.get("runtime") and not t.get("inactive")]
+    textures = [t for t in mdef.get("textures", []) if t.get("Texture") and not t.get("runtime")
+                and not t.get("inactive") and not str(t.get("Name", "")).startswith(":")]
     albedo = normal = None
     extra = []
     for t in textures:
@@ -169,7 +248,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
             except RuntimeError:
                 img = None
         if img is None:
-            missing.add(tname)
+            if not tname.upper().startswith("_DEFTEX"):
+                missing.add(tname)
             img = bpy.data.images.get(tname) or bpy.data.images.new(tname, 8, 8)
             img["gmt_missing"] = True
         node.image = img
@@ -178,7 +258,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
                 img.colorspace_settings.name = "Non-Color"
             except TypeError:
                 pass
-        links.new(vector_for(_uv_source(slot, preflags), _uv_scale(slot, uvscale)), node.inputs["Vector"])
+        sh = mdef.get("shader", "")
+        links.new(vector_for(_uv_source(slot, preflags, sh), _uv_scale(slot, uvscale, sh)), node.inputs["Vector"])
         sl = slot.lower()
         if albedo is None and sl in ALBEDO_SLOTS:
             albedo = (node, sl)
@@ -192,12 +273,16 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         node.location = (-500, 300)
         links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
         src = str(mdef.get("srcBlend", "")).upper()
-        if "albedorough" in sl:
-            links.new(node.outputs["Alpha"], bsdf.inputs["Roughness"])
-        elif "SRCALPHA" in src or sl == "stex0":
+        if json_cutout(mdef) or "SRCALPHA" in src:
             links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
             if hasattr(mat, "surface_render_method"):
                 mat.surface_render_method = "DITHERED"
+        elif roughness_in_albedo_alpha(mdef, sl):
+            try:
+                node.image.alpha_mode = "CHANNEL_PACKED"   # alpha is data (roughness)
+            except (AttributeError, TypeError):
+                pass
+            links.new(node.outputs["Alpha"], bsdf.inputs["Roughness"])
         if "EMISSIVE" in str(mdef.get("shader", "")).upper() and "Emission Color" in bsdf.inputs:
             links.new(node.outputs["Color"], bsdf.inputs["Emission Color"])
             bsdf.inputs["Emission Strength"].default_value = 1.0
@@ -208,21 +293,14 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         nm.location = (-250, -150)
         nm.inputs["Strength"].default_value = nint
         color_out = normal.outputs["Color"]
-        if flip_green:  # rF2 uses DirectX normal maps, Blender expects OpenGL
-            sep = nodes.new("ShaderNodeSeparateColor")
-            sep.location = (-480, -100)
-            inv = nodes.new("ShaderNodeMath")
-            inv.operation = "SUBTRACT"
-            inv.inputs[0].default_value = 1.0
-            inv.location = (-480, -260)
-            comb = nodes.new("ShaderNodeCombineColor")
-            comb.location = (-360, -100)
-            links.new(color_out, sep.inputs["Color"])
-            links.new(sep.outputs["Red"], comb.inputs["Red"])
-            links.new(sep.outputs["Green"], inv.inputs[1])
-            links.new(inv.outputs["Value"], comb.inputs["Green"])
-            links.new(sep.outputs["Blue"], comb.inputs["Blue"])
-            color_out = comb.outputs["Color"]
+        # rebuild blue for two-channel (BC5) maps; flip green: rF2 uses DirectX maps, Blender OpenGL
+        dec = nodes.new("ShaderNodeGroup")
+        dec.node_tree = normal_decode_group()
+        dec.label = "Normal decode (BC5 / DirectX)"
+        dec.location = (-470, -150)
+        dec.inputs["Flip Green"].default_value = 1.0 if flip_green else 0.0
+        links.new(color_out, dec.inputs["Color"])
+        color_out = dec.outputs["Color"]
         links.new(color_out, nm.inputs["Color"])
         links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 

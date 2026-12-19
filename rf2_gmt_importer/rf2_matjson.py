@@ -16,6 +16,8 @@ from bpy.types import Operator, Panel, PropertyGroup
 
 from . import rf2_jsonfmt as F
 from . import rf2_materials
+from . import rf2_shaders as SH
+from . import gmt_format
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 _SUFFIX = re.compile(r"\.\d{3}$")
@@ -248,6 +250,90 @@ def switch_shader(old, template):
 
 
 # ---------------------------------------------------------------------------
+# alpha cutout (chroma key)
+# ---------------------------------------------------------------------------
+
+def _albedo_image_node(mat):
+    nt = getattr(mat, "node_tree", None)
+    if nt is None:
+        return None, None
+    bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return None, None
+    inp = bsdf.inputs.get("Base Color")
+    if inp is not None and inp.is_linked and inp.links[0].from_node.type == "TEX_IMAGE":
+        return inp.links[0].from_node, bsdf
+    return None, bsdf
+
+
+def apply_cutout_preview(mat, on):
+    node, bsdf = _albedo_image_node(mat)
+    if bsdf is None:
+        return
+    links = mat.node_tree.links
+    for l in [l for l in links if l.to_socket == bsdf.inputs["Alpha"]]:
+        links.remove(l)
+    if on and node is not None:
+        links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "DITHERED"
+
+
+def set_json_cutout(d, on):
+    t = rf2_materials.albedo_entry(d)
+    if t is None:
+        return False
+    fl = t.get("Flags")
+    if not isinstance(fl, list):
+        fl = t["Flags"] = list(SH.TEX_FLAGS_FULL)
+    if on and "CUBETF_CHROMAKEY" not in fl:
+        fl.insert(fl.index("CUBETF_TRILINEAR") + 1 if "CUBETF_TRILINEAR" in fl else len(fl), "CUBETF_CHROMAKEY")
+    elif not on and "CUBETF_CHROMAKEY" in fl:
+        fl.remove("CUBETF_CHROMAKEY")
+    return True
+
+
+def _mark_objects_dirty(mat):
+    """Objects using this material must be re-exported although their geometry did not change."""
+    for ob in bpy.data.objects:
+        if ob.type == "MESH" and any(sl.material == mat for sl in ob.material_slots):
+            ob["rf2_gmt_dirty"] = True
+
+
+def _on_cutout(self, context):
+    if _suspend:
+        return
+    mat = self.id_data
+    on = bool(self.cutout)
+    apply_cutout_preview(mat, on)
+    d = get_json(mat)
+    if d is not None and set_json_cutout(d, on):
+        set_json(mat, d)
+        if entries_in_sync_relaxed(mat):
+            build_entries(mat)
+    if mat.get("gmt_block"):
+        import base64
+        raw = base64.b64decode(mat["gmt_block"])
+        new = gmt_format.set_block_cutout(raw, on)
+        if new != raw:
+            mat["gmt_block"] = base64.b64encode(new).decode("ascii")
+    _mark_objects_dirty(mat)
+
+
+def set_cutout_silently(mat, on):
+    global _suspend
+    _suspend += 1
+    try:
+        mat.rf2.cutout = bool(on)
+    finally:
+        _suspend -= 1
+
+
+def entries_in_sync_relaxed(mat):
+    return len(mat.rf2.entries) > 0
+
+
+# ---------------------------------------------------------------------------
 # generic field editor
 # ---------------------------------------------------------------------------
 
@@ -313,17 +399,43 @@ def _on_edit(self, context):
     d = get_json(mat)
     if d is None:
         return
+    path = json.loads(self.path)
     try:
-        _set_at(d, json.loads(self.path), _entry_value(self))
+        _set_at(d, path, _entry_value(self))
     except (KeyError, IndexError, TypeError, ValueError):
         return
+    changed = {}
+    if path and path[0] == "textures" and len(path) == 3 and path[2] in ("Texture", "inactive"):
+        changed = SH.update_map_flags(d)          # a map with a texture is switched on, without one off
     set_json(mat, d)
+    if changed:
+        _sync_flag_entries(mat, changed)
     if mat.get("rf2_preview") and getattr(mat.rf2, "auto_preview", True):
         if any(h in self.path for h in _PREVIEW_HINTS):
             try:
                 rebuild_preview(mat, context.scene if context else None)
             except Exception:  # never break editing because of the preview
                 pass
+
+
+def _sync_flag_entries(mat, changed):
+    """Show automatically switched flags in the editor without rebuilding it (we may be inside an
+    update callback of one of its items)."""
+    global _suspend
+    _suspend += 1
+    try:
+        for e in mat.rf2.entries:
+            if e.section == "flags" and e.label in changed:
+                v = changed[e.label]
+                if e.kind == "TOGGLE":
+                    e.b = v == "@Null"
+                elif e.kind in ("STR",):
+                    e.s = v
+    finally:
+        _suspend -= 1
+    d = get_json(mat)
+    if d is not None:
+        mat.rf2.built_from = canonical_hash(d)
 
 
 class RF2JsonEntry(PropertyGroup):
@@ -357,6 +469,9 @@ class RF2MaterialSettings(PropertyGroup):
     show_advanced: BoolProperty(name="Advanced texture fields", default=False)
     auto_preview: BoolProperty(name="Auto Preview", default=True,
                                description="Rebuild the preview nodes when textures, UVs or parameters change")
+    cutout: BoolProperty(name="Alpha Cutout", default=False, update=_on_cutout,
+                         description="Albedo alpha cuts the surface out (fences, foliage): chroma-key flag "
+                                     "in the GMT and CUBETF_CHROMAKEY in the material JSON")
 
 
 _TEX_MAIN = ("Name", "Texture", "StageType", "inactive")
@@ -662,7 +777,13 @@ class RF2_OT_json_texture_pick(Operator):
         d = get_json(mat)
         if d is None or not (0 <= self.index < len(d.get("textures", []))):
             return {"CANCELLED"}
-        d["textures"][self.index]["Texture"] = os.path.splitext(os.path.basename(self.filepath))[0]
+        t = d["textures"][self.index]
+        if SH.is_stub(t):
+            self.report({"WARNING"}, "Empty placeholder slot - use Add Texture Slot")
+            return {"CANCELLED"}
+        t["Texture"] = os.path.splitext(os.path.basename(self.filepath))[0]
+        t["inactive"] = False
+        SH.update_map_flags(d)
         set_json(mat, d)
         add_scene_dirs(context.scene, "rf2_tex_dirs", [os.path.dirname(self.filepath)])
         build_entries(mat)
@@ -671,40 +792,50 @@ class RF2_OT_json_texture_pick(Operator):
         return {"FINISHED"}
 
 
+def _slot_items(self, context):
+    mat = _active_mat(context) if context else None
+    d = get_json(mat) if mat else None
+    items = []
+    if d:
+        have = {str(t.get("Name", "")).lower() for t in d.get("textures", []) if not SH.is_stub(t)}
+        for s in SH.slots(d.get("shader", "")):
+            if s.runtime or s.key.lower() in have:
+                continue
+            items.append((s.key, s.label + ("" if s.verified else " (unverified)"), s.key))
+    items.append(("CUSTOM", "Other (type a name)...", ""))
+    return items
+
+
 class RF2_OT_json_texture_add(Operator):
-    """Add a texture slot (copies the structure of an existing slot)"""
+    """Add a texture slot of this shader (switches its map on in the shader configuration)"""
     bl_idname = "rf2.json_texture_add"
     bl_label = "Add Texture Slot"
     bl_options = {"REGISTER", "UNDO"}
 
-    slot_name: StringProperty(name="Slot Name", default="normalMap")
-    texture: StringProperty(name="Texture", default="")
+    slot: EnumProperty(name="Slot", items=_slot_items)
+    slot_name: StringProperty(name="Custom Slot Name", default="")
+    texture: StringProperty(name="Texture", default="", description="File name without extension")
 
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self)
 
+    def draw(self, context):
+        self.layout.prop(self, "slot")
+        if self.slot == "CUSTOM":
+            self.layout.prop(self, "slot_name")
+        self.layout.prop(self, "texture")
+
     def execute(self, context):
         mat = _active_mat(context)
         d = get_json(mat)
-        if d is None:
+        key = self.slot_name.strip() if self.slot == "CUSTOM" else self.slot
+        if d is None or not key:
             return {"CANCELLED"}
-        tex = d.setdefault("textures", [])
-        proto = copy.deepcopy(tex[0]) if tex else {
-            "AnisoLevel": 0, "ChromaColor": 0, "Flags": ["CUBETF_AUTOMIPMAP", "CUBETF_TRILINEAR",
-                                                         "CUBETF_OWNEDBYMATERIAL"],
-            "FrameCount": 1, "MipBias": 0, "MipLevels": -1, "Name": "", "ShaderPass": 0,
-            "ShadowMipBias": 0, "StageType": "CUBETST_SRGB", "TexChannel": 0, "Texture": "",
-            "hasDefault": False, "inactive": False, "runtime": False}
-        proto["Name"] = self.slot_name
-        proto["Texture"] = self.texture
-        proto["inactive"] = False
-        proto["runtime"] = False
-        if "normal" in self.slot_name.lower() or "mask" in self.slot_name.lower():
-            proto["StageType"] = "CUBETST_LINEAR"
-        tex.append(proto)
-        tex.sort(key=lambda t: str(t.get("Name", "")).lower())   # rF2 keeps slots sorted by name
+        SH.add_texture(d, key, os.path.splitext(self.texture.strip())[0])
         set_json(mat, d)
         build_entries(mat)
+        if mat.get("rf2_preview"):
+            rebuild_preview(mat, context.scene)
         return {"FINISHED"}
 
 
@@ -721,7 +852,7 @@ class RF2_OT_json_texture_remove(Operator):
         d = get_json(mat)
         if d is None or not (0 <= self.index < len(d.get("textures", []))):
             return {"CANCELLED"}
-        del d["textures"][self.index]
+        SH.remove_texture(d, self.index)          # known slots become a ':<chan>' placeholder
         set_json(mat, d)
         build_entries(mat)
         if mat.get("rf2_preview"):
@@ -845,6 +976,7 @@ class MATERIAL_PT_rf2_json(Panel):
         layout = self.layout
         mat = _active_mat(context)
         if not has_json(mat):
+            layout.prop(mat.rf2, "cutout")
             layout.label(text="This material has no rF2 material JSON.")
             layout.operator(RF2_OT_json_create.bl_idname, icon="ADD")
             layout.operator(RF2_OT_json_load_file.bl_idname, icon="FILEBROWSER")
@@ -868,7 +1000,9 @@ class MATERIAL_PT_rf2_json(Panel):
         if not entries_in_sync(mat):
             layout.operator(RF2_OT_json_refresh.bl_idname, text="Load fields for editing", icon="FILE_REFRESH")
             return
-        layout.prop(st, "auto_preview")
+        row = layout.row()
+        row.prop(st, "cutout")
+        row.prop(st, "auto_preview")
 
         groups = {}
         for e in st.entries:
@@ -887,10 +1021,19 @@ class MATERIAL_PT_rf2_json(Panel):
         box = section("show_textures", "Textures (%d)" % len(d.get("textures", [])))
         if box:
             box.prop(st, "show_advanced")
+            sh = d.get("shader", "")
             for ti, t in enumerate(d.get("textures", [])):
+                if SH.is_stub(t) and not st.show_advanced:
+                    continue
                 sub = box.box()
                 r = sub.row(align=True)
-                r.label(text=str(t.get("Name", "slot %d" % ti)), icon="TEXTURE")
+                known = SH.slot(sh, t.get("Name"))
+                title = known.label if known else str(t.get("Name", "slot %d" % ti))
+                if SH.is_stub(t):
+                    title = "(empty slot %s)" % t.get("Name")
+                elif t.get("runtime"):
+                    title += " (engine)"
+                r.label(text=title, icon="TEXTURE")
                 op = r.operator(RF2_OT_json_texture_pick.bl_idname, text="", icon="FILEBROWSER")
                 op.index = ti
                 op = r.operator(RF2_OT_json_texture_remove.bl_idname, text="", icon="X")

@@ -76,13 +76,16 @@ def _vertex_colors(me):
     return None
 
 
-def _world_arrays(ob, me):
-    """Return dict with world-space per-vertex positions and per-loop data (Blender space)."""
+def _world_arrays(ob, me, relative=False):
+    """Return dict with world-space per-vertex positions and per-loop data (Blender space).
+    relative=True: rotation/scale applied, translation left out (moveable objects)."""
     nv = len(me.vertices)
     co = np.empty(nv * 3, np.float32)
     me.vertices.foreach_get("co", co)
     co = co.reshape(-1, 3).astype(np.float64)
     mw = np.array(ob.matrix_world, dtype=np.float64)
+    if relative:
+        mw[:3, 3] = 0.0
     co = co @ mw[:3, :3].T + mw[:3, 3]
     nmat = np.linalg.inv(mw[:3, :3]).T
 
@@ -156,7 +159,15 @@ def _orthonormal(a, nrm):
     return a / l[:, None]
 
 
-def object_to_sections(ob, depsgraph=None, apply_modifiers=True):
+def is_relative(ob):
+    """Moveable objects (and any GMT that came with an origin/pivot) keep their vertices relative to
+    the object position, which goes into the GMT header."""
+    if str(ob.get("scn_Moveable", "")).strip().lower() == "true":
+        return True
+    return any(ob.get("gmt_origin", (0, 0, 0))) or any(ob.get("gmt_pivot", (0, 0, 0)))
+
+
+def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False):
     """Return (sections, slot_indices) in GMT space. Raises GMTError on problems."""
     me, cleanup = _get_mesh(ob, depsgraph, apply_modifiers)
     try:
@@ -170,7 +181,7 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True):
         tmat = np.empty(nt, np.int64)
         me.loop_triangles.foreach_get("material_index", tmat)
 
-        w = _world_arrays(ob, me)
+        w = _world_arrays(ob, me, relative)
         if w["flip"]:
             tl = tl[:, [0, 2, 1]]
         cols = _vertex_colors(me)
@@ -294,6 +305,7 @@ def material_block(mat):
         return raw
     if mat is None:
         return G.make_material_block("DEFAULT", "DEFAULT.DDS")
+    cut = bool(getattr(getattr(mat, "rf2", None), "cutout", False))
     img = _first_texture(mat)
     if img is not None:
         tex = os.path.basename(bpy.path.abspath(img.filepath)) if img.filepath else img.name
@@ -301,7 +313,7 @@ def material_block(mat):
             tex += ".dds"
     else:
         tex = _base_name(mat.name) + ".dds"
-    return G.make_material_block(MJ.material_rf2_name(mat), tex.upper())
+    return G.set_block_cutout(G.make_material_block(MJ.material_rf2_name(mat), tex.upper()), cut)
 
 
 def store_material_block(mat, raw):
@@ -314,7 +326,8 @@ def store_material_block(mat, raw):
 # ---------------------------------------------------------------------------
 
 def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
-    sections, slots = object_to_sections(ob, depsgraph, apply_modifiers)
+    relative = is_relative(ob)
+    sections, slots = object_to_sections(ob, depsgraph, apply_modifiers, relative)
     blocks = []
     for s in slots:
         mat = ob.material_slots[s].material if s < len(ob.material_slots) else None
@@ -330,7 +343,14 @@ def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
         allv = np.concatenate([s.vertices["pos"] for s in sections])
         r = np.linalg.norm(allv.max(0) - allv.min(0)) / 2.0
         lod = float(min(10000.0, max(500.0, r * 16.0)))
-    data = G.write_gmt_bytes(name, sections, blocks, lod)
+    pivot = origin = (0.0, 0.0, 0.0)
+    if relative:
+        t = ob.matrix_world.translation
+        loc = (float(t.x), float(t.z), float(t.y))             # Blender -> GMT space
+        origin = tuple(float(c) for c in ob.get("gmt_origin", (0.0, 0.0, 0.0)))
+        pivot = tuple(loc[i] - origin[i] for i in range(3))
+    data = G.write_gmt_bytes(name, sections, blocks, lod, float(ob.get("gmt_lod_in", 0.0) or 0.0),
+                             pivot, origin)
     with open(path, "wb") as fh:
         fh.write(data)
     return sum(len(s.vertices) for s in sections), sum(len(s.indices) for s in sections)
@@ -616,6 +636,7 @@ class EXPORT_OT_rf2_gmt(Operator):
                     continue           # Alt+D copy: same mesh data, the GMT is written once
                 fp = fingerprint(ob, depsgraph, self.apply_modifiers)
                 changed = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fp or p.is_new
+                           or bool(ob.get("rf2_gmt_dirty"))
                            or p.gmt_file.lower() != _gmt_filename(ob).lower())
                 if self.only_modified and not changed:
                     report["skipped"] += 1
@@ -645,6 +666,8 @@ class EXPORT_OT_rf2_gmt(Operator):
                 report["gmt"] += 1
                 if not to_folder:
                     ob["gmt_hash"] = fp
+                    if "rf2_gmt_dirty" in ob:
+                        del ob["rf2_gmt_dirty"]
                     ob["gmt_source"] = path
                     ob["gmt_file"] = p.gmt_file
                     ob["gmt_name"] = os.path.splitext(p.gmt_file)[0]
@@ -742,6 +765,8 @@ class OBJECT_OT_rf2_reset_tracking(Operator):
         for ob in context.selected_objects:
             if ob.type == "MESH":
                 ob["gmt_hash"] = fingerprint(ob, dg)
+                if "rf2_gmt_dirty" in ob:
+                    del ob["rf2_gmt_dirty"]
                 n += 1
         self.report({"INFO"}, "%d object(s) marked as unchanged" % n)
         return {"FINISHED"}
@@ -759,7 +784,8 @@ class OBJECT_OT_rf2_select_modified(Operator):
         for ob in context.view_layer.objects:
             if ob.type != "MESH":
                 continue
-            mod = not ob.get("gmt_hash") or ob.get("gmt_hash") != fingerprint(ob, dg)
+            mod = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fingerprint(ob, dg)
+                   or bool(ob.get("rf2_gmt_dirty")))
             ob.select_set(mod)
             n += mod
         self.report({"INFO"}, "%d modified/new object(s)" % n)
@@ -774,7 +800,7 @@ class OBJECT_OT_rf2_scn_prop_add(Operator):
 
     key: EnumProperty(name="Property", items=[(k, k, "") for k in (
         "CollTarget", "HATTarget", "Render", "LODIn", "LODOut", "ShadowCaster", "ShadowReceiver",
-        "ShadowGroups", "VisGroups", "Response", "Deformable")] + [("CUSTOM", "Custom...", "")])
+        "ShadowGroups", "VisGroups", "Response", "Deformable", "Moveable", "Reflect")] + [("CUSTOM", "Custom...", "")])
     custom: StringProperty(name="Custom Name")
     value: StringProperty(name="Value", default="True")
 

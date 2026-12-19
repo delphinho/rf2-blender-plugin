@@ -24,7 +24,10 @@ General:
 | 0x0E0 | f32 | radius = half the bbox diagonal |
 | 0x0E4 | vec3 | bbox centre |
 | 0x0F0 | vec3 | bbox centre (repeated) |
+| 0x100 | f32 | LOD In (0 = always visible from close range) |
 | 0x104 | f32 | default LODOut (matches the instance's `LODOut` in the SCN) |
+| 0x114 | vec3 | pivot (GMT space). For moveable objects the vertices are relative to origin + pivot; 0 for static meshes |
+| 0x120 | vec3 | origin (GMT space); 0 for static meshes |
 | 0x13C | u32 | vertex count `nv` |
 | 0x140 | u32 | vertex offset |
 | 0x144 | u32 | index count `ni` (u16) |
@@ -63,6 +66,7 @@ Indices are **relative to `vstart`**. Typically one section per material.
 - `bin = normalize(e1·d2.u − e2·d1.u)`
 - i.e. without dividing by the UV determinant, so the sign does not flip for mirrored UVs. Holds for 96 % (tangent) and 92 % (binormal) of all corners examined.
 - Vertices with the same position, normal and UV but opposite tangents occur (billboards) and must stay separate.
+- Double sided cards are usually two triangles on the same three positions with opposite winding and normals. An importer that merges vertices by position must keep the two sides on separate vertices.
 
 ### 1.4 Triangle / collision table (32 bytes per triangle)
 `u16 i0,i1,i2` (**absolute** vertex indices = vstart + rel) · `u16 axis` · `u32 sectionIndex` · `u32 triangleIndex (global)` · `vec3 centroid` · `f32 radius` (largest distance centroid → corner).
@@ -79,7 +83,9 @@ Indices are **relative to `vstart`**. Typically one section per material.
 | 0x40 | parameters (u32 `0x68900003`, colours/factors as f32) |
 | 0x94 | shader name char[64] (may be empty), followed by 2 bytes and then a float at an odd address |
 | 0x100 | u32 texture count |
-| 0x104 | texture name char[64], then `u32 0x18`, `i32 −1` and a stage block of variable length |
+| 0x104 | texture name char[64], then a u32 texture flag word (at 0x144), `i32 −1` and a stage block of variable length |
+
+- Texture flag word: normally `0x18`. Bit `0x80` (value `0x98`) = **chroma key / alpha cutout**: pixels whose alpha is below the threshold are discarded. In the material JSON the same thing is the `CUBETF_CHROMAKEY` flag of the albedo texture.
 
 - The length of the stage block is not fully decoded (observed: 440–480 bytes per material). The parser finds the start of the next material heuristically: valid name, valid or empty shader, texture count ≤ 16.
 - Many exporters write only a fallback material **L2DIFFUSET0 with one texture** into the GMT. The actual material is defined in the JSON of the same name (section 3).

@@ -4,7 +4,7 @@
 bl_info = {
     "name": "rFactor 2 GMT Import/Export",
     "author": "Claude",
-    "version": (1, 3, 0),
+    "version": (1, 4, 0),
     "blender": (4, 2, 0),
     "location": "File > Import/Export > rFactor 2",
     "description": "Import/export rFactor 2 GMT meshes, SCN scenes and material JSONs",
@@ -141,6 +141,7 @@ def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_gree
             mat["gmt_textures"] = ";".join(gm.textures)
             rf2_matjson.attach_json(mat, mdef["_raw"], mdef["_path"])
             rf2_matjson.build_entries(mat)
+            rf2_matjson.set_cutout_silently(mat, rf2_materials.json_cutout(mdef))
             cache[key] = mat
         return mat
 
@@ -150,6 +151,7 @@ def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_gree
     if mat is not None:
         return mat
     mat = _gmt_material(gm, finder, alpha)
+    rf2_matjson.set_cutout_silently(mat, gm.cutout)
     cache[key] = mat
     return mat
 
@@ -183,7 +185,7 @@ def _gmt_material(gm, finder, alpha):
             node.image = img
         if slot == 0 and bsdf is not None:
             nt.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
-            if alpha:
+            if alpha and gm.cutout:
                 nt.links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
                 if hasattr(mat, "surface_render_method"):
                     mat.surface_render_method = "DITHERED"
@@ -193,6 +195,36 @@ def _gmt_material(gm, finder, alpha):
     return mat
 
 
+def _weld(pos, tris, tri_mat):
+    """One Blender vertex per exact position. Triangles lying exactly on top of another one (the back
+    side of double sided cards) get their own layer of vertices, so both sides keep their normals."""
+    import numpy as np
+    pk = np.ascontiguousarray(pos, dtype=np.float32).view(np.dtype((np.void, 12))).ravel()
+    _, pid = np.unique(pk, return_inverse=True)
+    pid = pid.ravel()
+    tp = pid[tris]                                     # position ids per corner
+    srt = np.sort(tp, axis=1)
+    _, first_tri, tinv = np.unique(srt, axis=0, return_index=True, return_inverse=True)
+    tinv = tinv.ravel()
+    layer = np.zeros(len(tris), np.int64)
+    # 2nd, 3rd ... triangle on the same three positions -> layer 1, 2 ...
+    order = np.lexsort((np.arange(len(tris)), tinv))
+    grp = tinv[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(grp)) + 1]
+    run = np.arange(len(order)) - np.repeat(starts, np.diff(np.r_[starts, len(order)]))
+    layer[order] = run
+    key = pid[tris] * (int(layer.max()) + 1) + layer[:, None]      # (position, layer) per corner
+    uk, first_c, kinv = np.unique(key.ravel(), return_index=True, return_inverse=True)
+    kinv = kinv.ravel()
+    o = np.argsort(first_c, kind="stable")
+    rank = np.empty_like(o)
+    rank[o] = np.arange(len(o))
+    ctri = rank[kinv].reshape(-1, 3)
+    verts = pos[tris.ravel()[first_c[o]]]
+    keep = (ctri[:, 0] != ctri[:, 1]) & (ctri[:, 1] != ctri[:, 2]) & (ctri[:, 0] != ctri[:, 2])
+    return verts, ctri[keep], tris[keep], tri_mat[keep], int((~keep).sum())
+
+
 def build_object(gmesh, name, context, collection, finder, mat_cache, opts, missing):
     import numpy as np
 
@@ -200,19 +232,27 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
     if opts.scale != 1.0:
         pos = pos * opts.scale
     tris = gmesh.triangles
-    nv = len(pos)
-    nt = len(tris)
+    tri_mat = gmesh.tri_material
+    weld = getattr(opts, "weld", True)
+
+    if weld:
+        verts, ctri, tris, tri_mat, dropped = _weld(pos, tris, tri_mat)
+    else:
+        verts, ctri, dropped = pos, tris, 0
+    corner = tris.ravel()                              # GMT vertex index per corner
+    nv = len(verts)
+    nt = len(ctri)
 
     me = bpy.data.meshes.new(name)
     me.vertices.add(nv)
-    me.vertices.foreach_set("co", pos.ravel())
+    me.vertices.foreach_set("co", np.ascontiguousarray(verts, dtype=np.float32).ravel())
     me.loops.add(nt * 3)
-    me.loops.foreach_set("vertex_index", tris.ravel())
+    me.loops.foreach_set("vertex_index", ctri.astype(np.int32).ravel())
     me.polygons.add(nt)
     me.polygons.foreach_set("loop_start", np.arange(0, nt * 3, 3, dtype=np.int32))
 
     # materials
-    mats_used = sorted(set(gmesh.tri_material.tolist())) if nt else []
+    mats_used = sorted(set(tri_mat.tolist())) if nt else []
     slot_of = {}
     for mi in mats_used:
         if 0 <= mi < len(gmesh.materials):
@@ -220,7 +260,7 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
             matlib = opts.matlib
             if matlib is None or matlib.get(gm.name) is None:
                 for t in gm.textures:
-                    if finder.find(t, TEX_EXTS) is None:
+                    if finder.find(t, TEX_EXTS) is None and not t.upper().startswith("_DEFTEX"):
                         missing.add(t)
             mat = _get_material(gm, finder, mat_cache, opts.use_alpha, matlib, missing,
                                 opts.flip_green, opts.use_json)
@@ -231,35 +271,61 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
         me.materials.append(mat)
     if nt and len(mats_used) > 1:
         lut = np.zeros(max(mats_used) + 1, np.int32)
-        for mi, s in slot_of.items():
-            lut[mi] = s
-        me.polygons.foreach_set("material_index", lut[gmesh.tri_material])
+        for mi, s_ in slot_of.items():
+            lut[mi] = s_
+        me.polygons.foreach_set("material_index", lut[tri_mat])
 
-    # UVs (per loop)
+    # UVs (per corner)
     uv_sets = gmesh.uvs if opts.all_uvs else gmesh.uvs[:1]
-    flat_idx = tris.ravel()
     for k, uv in enumerate(uv_sets):
         layer = me.uv_layers.new(name=rf2_materials.UV_LAYER_NAMES[k])
-        layer.data.foreach_set("uv", uv[flat_idx].ravel())
+        layer.data.foreach_set("uv", np.ascontiguousarray(uv[corner], dtype=np.float32).ravel())
 
     if opts.vertex_colors and not np.all(gmesh.colors == 1.0):
-        ca = me.color_attributes.new("Col", "BYTE_COLOR", "POINT")
-        ca.data.foreach_set("color", gmesh.colors.ravel())
+        if weld:
+            ca = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+            ca.data.foreach_set("color", np.ascontiguousarray(gmesh.colors[corner], dtype=np.float32).ravel())
+        else:
+            ca = me.color_attributes.new("Col", "BYTE_COLOR", "POINT")
+            ca.data.foreach_set("color", gmesh.colors.ravel())
 
     me.update(calc_edges=True)
-    me.validate(clean_customdata=False)
+    if not weld:
+        # (validate() would delete the back faces of double sided cards once vertices are welded)
+        me.validate(clean_customdata=False)
 
     if nt:
         me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), dtype=bool))
-    if opts.custom_normals and nt and len(me.vertices) == nv:
-        me.normals_split_custom_set_from_vertices(gmesh.normals.tolist())
+    if opts.custom_normals and nt:
+        if weld and len(me.loops) == nt * 3:
+            want = np.ascontiguousarray(gmesh.normals[corner])
+            me.normals_split_custom_set(want.tolist())
+            me.update()
+            got = np.empty(len(me.loops) * 3, np.float32)
+            me.corner_normals.foreach_get("vector", got)
+            if np.abs(got.reshape(-1, 3) - want).max() > 0.01:
+                # Blender could not keep every normal on the welded mesh: build it unwelded instead
+                bpy.data.meshes.remove(me)
+                opts2 = _Opts()
+                opts2.__dict__.update(opts.__dict__)
+                opts2.weld = False
+                return build_object(gmesh, name, context, collection, finder, mat_cache, opts2, missing)
+        elif not weld and len(me.vertices) == nv:
+            me.normals_split_custom_set_from_vertices(gmesh.normals.tolist())
     me.update()
 
     me["gmt_flags"] = int(gmesh.flags)
     me["gmt_name"] = gmesh.name
 
     ob = bpy.data.objects.new(name, me)
+    # moveable objects: vertices are relative to origin + pivot (GMT space, Y up)
+    o, pv = gmesh.origin, gmesh.pivot
+    loc = (o[0] + pv[0], o[2] + pv[2], o[1] + pv[1])
+    if any(loc):
+        ob.location = tuple(c * opts.scale for c in loc)
     collection.objects.link(ob)
+    if dropped:
+        ob["rf2_dropped_triangles"] = dropped
     return ob
 
 
@@ -278,6 +344,10 @@ def import_gmt_file(path, context, collection, opts, mat_cache, finder=None, obj
 
 def _tag_object(ob, path, gmesh):
     """Remember where the object came from + a fingerprint for 'only modified' export."""
+    ob["gmt_lod_in"] = float(gmesh.lod_in)
+    if any(gmesh.origin) or any(gmesh.pivot):
+        ob["gmt_origin"] = [float(c) for c in gmesh.origin]
+        ob["gmt_pivot"] = [float(c) for c in gmesh.pivot]
     ob["gmt_file"] = os.path.basename(path)
     ob["rf2_import_name"] = ob.name
     ob["gmt_source"] = os.path.abspath(path)
@@ -297,6 +367,7 @@ def _collect_opts(op):
     o.vertex_colors = op.import_vertex_colors
     o.custom_normals = op.use_custom_normals
     o.use_alpha = op.use_alpha
+    o.weld = op.weld
     o.texture_dir = op.texture_dir
     o.use_json = op.use_json_materials
     o.flip_green = op.flip_normal_green
@@ -322,8 +393,12 @@ class _CommonProps:
         name="Custom Normals", default=True,
         description="Use the normals stored in the GMT (keeps the original smoothing)")
     use_alpha: BoolProperty(
-        name="Texture Alpha", default=True,
-        description="Connect the texture alpha channel to the material alpha")
+        name="Alpha Cutout", default=True,
+        description="Show alpha cutout (chroma key) materials as see-through in Blender")
+    weld: BoolProperty(
+        name="Merge Vertices", default=True,
+        description="One Blender vertex per position (easier to edit). Normals, UVs and colours stay "
+                    "per corner, so nothing is lost. Off = one Blender vertex per GMT vertex")
     use_json_materials: BoolProperty(
         name="JSON Material Preview", default=False,
         description="Show materials as described by the rFactor 2 material JSON files (MaterialPath) "
@@ -340,6 +415,7 @@ class _CommonProps:
     def draw_common(self, layout):
         col = layout.column()
         col.prop(self, "global_scale")
+        col.prop(self, "weld")
         col.prop(self, "import_all_uvs")
         col.prop(self, "import_vertex_colors")
         col.prop(self, "use_custom_normals")
@@ -573,8 +649,11 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                     src_ob = loaded[path]
                     ob = bpy.data.objects.new(name, src_ob.data)
                     coll.objects.link(ob)
-                    for k in ("gmt_file", "gmt_source", "gmt_name", "gmt_lod", "gmt_hash"):
-                        ob[k] = src_ob[k]
+                    for k in ("gmt_file", "gmt_source", "gmt_name", "gmt_lod", "gmt_hash", "gmt_lod_in",
+                              "gmt_origin", "gmt_pivot"):
+                        if k in src_ob:
+                            ob[k] = src_ob[k]
+                    ob.location = src_ob.location
                     ob["rf2_import_name"] = ob.name
                 else:
                     ob = import_gmt_file(path, context, coll, opts, mat_cache, tex_finder,

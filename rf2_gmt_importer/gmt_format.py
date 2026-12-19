@@ -59,8 +59,16 @@ class GMTSection:
         self.material_index = mi
 
 
+CHROMAKEY = 0x80          # texture flag: alpha cutout (CUBETF_CHROMAKEY)
+TEX0_FLAGS = 0x144        # first texture's flags inside a material block
+
+
 class GMTMaterial:
     __slots__ = ("name", "shader", "textures", "raw")
+
+    @property
+    def cutout(self):
+        return block_cutout(self.raw)
 
     def __init__(self, name, shader, textures, raw=b""):
         self.name = name
@@ -87,6 +95,9 @@ class GMTMesh:
         self.sections = []
         self.flags = 0
         self.lod_out = 500.0
+        self.lod_in = 0.0
+        self.pivot = (0.0, 0.0, 0.0)    # GMT space; moveable objects: vertices are relative to origin+pivot
+        self.origin = (0.0, 0.0, 0.0)
 
 
 def _cstr(data, off, size=64):
@@ -204,7 +215,9 @@ def parse_gmt(data):
     mesh = GMTMesh()
     mesh.flags = flags
     mesh.name = _cstr(data, 0x17C)
-    mesh.lod_out = struct.unpack_from("<f", data, 0x104)[0]
+    mesh.lod_in, mesh.lod_out = struct.unpack_from("<2f", data, 0x100)
+    mesh.pivot = struct.unpack_from("<3f", data, 0x114)
+    mesh.origin = struct.unpack_from("<3f", data, 0x120)
 
     vdt = np.dtype([
         ("pos", "<f4", 3), ("nrm", "<f4", 3), ("col", "<u1", 4), ("unk", "<u4", 3),
@@ -403,6 +416,22 @@ def make_material_block(name, texture, shader="L2DIFFUSET0"):
     return bytes(b)
 
 
+def block_cutout(raw):
+    """True if the first texture of a material block has the chroma-key (alpha cutout) flag."""
+    if not raw or len(raw) < TEX0_FLAGS + 4 or struct.unpack_from("<I", raw, 0x100)[0] < 1:
+        return False
+    return bool(struct.unpack_from("<I", raw, TEX0_FLAGS)[0] & CHROMAKEY)
+
+
+def set_block_cutout(raw, on):
+    if not raw or len(raw) < TEX0_FLAGS + 4 or struct.unpack_from("<I", raw, 0x100)[0] < 1:
+        return raw
+    b = bytearray(raw)
+    fl = struct.unpack_from("<I", b, TEX0_FLAGS)[0]
+    struct.pack_into("<I", b, TEX0_FLAGS, (fl | CHROMAKEY) if on else (fl & ~CHROMAKEY))
+    return bytes(b)
+
+
 def rename_material_block(raw, name):
     b = bytearray(raw)
     _put_name(b, 0x00, name)
@@ -422,8 +451,10 @@ def _f32(x):
     return float(np.float32(x))
 
 
-def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0):
-    """Assemble a complete GMT file. All geometry must already be in GMT space."""
+def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
+                    pivot=(0.0, 0.0, 0.0), origin=(0.0, 0.0, 0.0)):
+    """Assemble a complete GMT file. All geometry must already be in GMT space (relative to
+    origin + pivot for moveable objects)."""
     ns = len(sections)
     if ns == 0:
         raise GMTError("nothing to write")
@@ -457,7 +488,9 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0):
     for k, c in enumerate(corners):
         struct.pack_into("<3f", out, 8 + k * 12, *c)
     struct.pack_into("<f3f3f", out, 0xE0, radius, *center, *center)
-    struct.pack_into("<f", out, 0x104, lod_out)
+    struct.pack_into("<2f", out, 0x100, lod_in, lod_out)
+    struct.pack_into("<3f", out, 0x114, *pivot)
+    struct.pack_into("<3f", out, 0x120, *origin)
     struct.pack_into("<16I", out, 0x13C, nv, vo, ni, io, ns, so, nt, to, nt, po, 0, vo, 0, 0, 0, 0)
     _put_name(out, 0x17C, name)
     out[0x1BC:0x1BC + 16] = SIGNATURE

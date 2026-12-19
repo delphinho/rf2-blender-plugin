@@ -1330,5 +1330,416 @@
     "runtime": false
    }
   ]
+ },
+ "L2IBLCURB": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_SPECULAR",
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 1,
+    "cubeMapFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "specPower": 1,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbParameters": {
+    "Albedo_Blend": {
+     "Default": 0.5,
+     "Groove": 0.5,
+     "Marbles": 0.5,
+     "MixBias": 0.5
+    },
+    "Dust": {
+     "AO": 1,
+     "Albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "MarbleScale": 0.5,
+     "OverallScale": 0.5,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "Groove": {
+     "AO": 1,
+     "Albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "Marbles": {
+     "AO": 1,
+     "Albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.5,
+     "Specular": 0.5
+    },
+    "Material_Adjust": {
+     "AlbedoTint": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "IOR": 1.0,
+     "NormalIntensity": 1,
+     "NormalShadowInfluence": 0.5,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "UV_Scale": {
+     "Albedo": [
+      1,
+      1
+     ],
+     "AlbedoAlt": [
+      1,
+      1
+     ],
+     "BlendWet": [
+      1,
+      1
+     ],
+     "Groove": [
+      1,
+      1
+     ],
+     "MarbleDust": [
+      1,
+      1
+     ],
+     "Normal": [
+      1,
+      1
+     ],
+     "RoadDetails": [
+      1,
+      1
+     ],
+     "aoSpec": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "preprocessorFlags": {
+   "ALBEDOALTMAP": "@Null",
+   "ALBEDOALTUV": "UV_A",
+   "ALBEDOROUGHMAP": "@Null",
+   "ALBEDOROUGHUV": "UV_A",
+   "AOSPECMAP": "@Null",
+   "AOSPECUV": "UV_A",
+   "BLENDWETMASK": "@Null",
+   "BLENDWETUV": "UV_A",
+   "DUSTEFFECTS": "@Null",
+   "GROOVEMASK": "@Null",
+   "GROOVEUV": "UV_C",
+   "MARBLEDUSTMASK": "@Null",
+   "MARBLEDUSTMASKUV": "WorldPlanar",
+   "NORMALMAP": "@Null",
+   "NORMALUV": "UV_A",
+   "OVERLAYMAP": "@Null",
+   "OVERLAYUV": "WorldPlanar",
+   "PUDDLESPLASH": "@Null",
+   "RECEIVESHADOWS": "@Null",
+   "ROADDETAILSFROMUV": "@Undef",
+   "ROADDETAILSMAP": "@Null",
+   "ROADDETAILSUV": "UV_D",
+   "ROUGHNESSALBEDOALPHA": "@Null",
+   "RRGROOVE": "@Null",
+   "RRMARBLES": "@Null",
+   "USEOVERLAYMASK": "@Null",
+   "WETEFFECTS": "@Null"
+  },
+  "refName": "",
+  "shader": "L2IBLCURB",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "albedoMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "marbleDustMaskMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 1,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "grooveMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 2,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "roadDetailsMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 3,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "albedoAltMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 4,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "aoSpecularMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 5,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "normalMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 6,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 0,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "raindropTexture",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_RAINDROPMAP_STATIC",
+    "TexChannel": 7,
+    "Texture": "RAINDROPMAP_STATIC",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "blendWetMaskMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "planarMapper",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "sBlurredRefTexture",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
  }
 }

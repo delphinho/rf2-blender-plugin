@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Knowledge about the rFactor 2 PBR track shaders (pure Python, no bpy).
+
+Per shader: the texture slots (name as used in the material JSON), which preprocessor flag
+switches the map on (@Null) / off (@Undef), which flag chooses its UV set, its UV_Scale key,
+its slot id (TexChannel), whether it is a colour (sRGB) map and the engine default texture.
+`verified=False` marks details that could not be confirmed from a real file yet.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Slot:
+    key: str
+    label: str
+    map_flag: str = ""        # preprocessor flag that enables the map
+    uv_flag: str = ""         # preprocessor flag choosing UV_A..UV_D / WorldPlanar
+    scale: str = ""           # key in cbParameters/UV_Scale
+    chan: int = -1            # TexChannel / slot id (inactive placeholders are named ":<chan>")
+    srgb: bool = False
+    default: str = ""         # texture the engine uses when the map is unused
+    runtime: str = ""         # engine-provided texture, not user editable
+    suffixes: tuple = ()      # file name suffixes that usually identify this map
+    verified: bool = True
+
+
+SHADERS = {
+    "L2IBLSTANDARD": (
+        Slot("albedoMap", "Albedo", "ALBEDOMAP", "ALBEDOUV", "Albedo", 0, True, "_DEFTEX_ALB_BC7", suffixes=("alb", "alba")),
+        Slot("detailMap", "Detail", "DETAILMAP", "DETAILUV", "", 1, False, "_DEFTEX_DCA_BC7", suffixes=("dc", "dca"), verified=False),
+        Slot("aoSpecularMap", "AO / Specular", "AOSPECMAP", "AOSPECUV", "aoSpec", 2, False, "_DEFTEX_AOS_BC5", suffixes=("aos",)),
+        Slot("metalRoughMap", "Metal / Rough", "METALLICROUGHNESSMAP", "METALROUGHUV", "MetalRough", 3, suffixes=("mr",)),
+        Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 4, suffixes=("nm",)),
+        Slot("altAoSpecularMap", "Alt AO / Specular", "AOSPECALTMAP", "AOSPECALTUV", "", 5, False, "_DEFTEX_AOS_BC5", suffixes=("aos",), verified=False),
+        Slot("emissiveMap", "Emissive / Retro", "EMISSIVEMAP", "EMISSIVEUV", "", 6, True, "_DEFTEX_WHITE_BC7", suffixes=("em", "ema"), verified=False),
+    ),
+    "L2IBLSTANDARDBLEND": (
+        Slot("albedoMap", "Albedo", "ALBEDOMAP", "ALBEDOUV", "Albedo", 0, True, suffixes=("alb", "alba", "albr")),
+        Slot("albedoAltMap", "Albedo Alt (function map)", "ALBEDOALTMAP", "ALBEDOALTUV", "AlbedoAlt", 1, suffixes=("ova", "ov", "mua")),
+        Slot("aoSpecularMap", "AO / Specular", "AOSPECMAP", "AOSPECUV", "aoSpec", 2, suffixes=("aos",)),
+        Slot("metalRoughMap", "Metal / Rough", "METALLICROUGHNESSMAP", "METALROUGHUV", "MetalRough", 3, suffixes=("mr",), verified=False),
+        Slot("metalRoughAltMap", "Metal / Rough Alt", "METALLICROUGHNESSALTMAP", "METALROUGHALTUV", "MetalRoughAlt", 4, suffixes=("mr",), verified=False),
+        Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 5, suffixes=("nm",)),
+        Slot("normalAltMap", "Normal Alt", "NORMALALTMAP", "NORMALALTUV", "NormalAlt", 6, suffixes=("nm",)),
+        Slot("emissiveMap", "Emissive / Retro", "EMISSIVEMAP", "EMISSIVEUV", "", 7, True, suffixes=("em", "ema"), verified=False),
+        Slot("altAoSpecularMap", "Alt AO / Specular", "AOSPECALTMAP", "AOSPECALTUV", "", 8, suffixes=("aos",), verified=False),
+        Slot("detailMap", "Detail", "DETAILMAP", "DETAILUV", "", 9, suffixes=("dc", "dca"), verified=False),
+    ),
+    "L2IBLROAD": (
+        Slot("albedoMap", "Albedo + Rough", "ALBEDOROUGHMAP", "ALBEDOROUGHUV", "Albedo", 0, True, suffixes=("albr", "alb")),
+        Slot("overlayMap", "Overlay", "OVERLAYMAP", "OVERLAYUV", "Overlay", 1, suffixes=("ova", "ov")),
+        Slot("grooveMap", "Groove", "GROOVEMASK", "GROOVEUV", "Groove", 2, suffixes=("gr",)),
+        Slot("roadDetailsMap", "Road Details", "ROADDETAILSMAP", "ROADDETAILSUV", "RoadDetails", 3, suffixes=("rdt",)),
+        Slot("marbleDustMaskMap", "Marble / Dust Mask", "MARBLEDUSTMASK", "MARBLEDUSTMASKUV", "MarbleDust", 4, suffixes=("mdm",)),
+        Slot("aoSpecularMap", "AO / Specular", "AOSPECMAP", "AOSPECUV", "aoSpec", 5, suffixes=("aos",)),
+        Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 6, suffixes=("nm",)),
+        Slot("blendWetMaskMap", "Blend / Wet Mask", "BLENDWETMASK", "BLENDWETUV", "BlendWet", -1, suffixes=("bwm", "owm")),
+        Slot("decalMap", "Decal", "DECALMAP", "DECALUV", "Decal", -1, True, verified=False),
+        Slot("normalAltMap", "Normal Alt", "NORMALALTMAP", "NORMALALTUV", "NormalAlt", -1, suffixes=("nm",), verified=False),
+        Slot("raindropTexture", "Raindrop (engine)", runtime="RAINDROPMAP_STATIC"),
+    ),
+    "L2IBLCURB": (
+        Slot("albedoMap", "Albedo + Rough", "ALBEDOROUGHMAP", "ALBEDOROUGHUV", "Albedo", 0, True, suffixes=("albr", "alb")),
+        Slot("marbleDustMaskMap", "Marble / Dust Mask", "MARBLEDUSTMASK", "MARBLEDUSTMASKUV", "MarbleDust", 1, suffixes=("mdm",)),
+        Slot("grooveMap", "Groove", "GROOVEMASK", "GROOVEUV", "Groove", 2, suffixes=("gr",)),
+        Slot("roadDetailsMap", "Road Details", "ROADDETAILSMAP", "ROADDETAILSUV", "RoadDetails", 3, suffixes=("rdt",)),
+        Slot("albedoAltMap", "Albedo Alt", "ALBEDOALTMAP", "ALBEDOALTUV", "AlbedoAlt", 4, True, suffixes=("albr", "alb")),
+        Slot("aoSpecularMap", "AO / Specular", "AOSPECMAP", "AOSPECUV", "aoSpec", 5, suffixes=("aos",)),
+        Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 6, suffixes=("nm",)),
+        Slot("blendWetMaskMap", "Blend / Wet Mask", "BLENDWETMASK", "BLENDWETUV", "BlendWet", -1, suffixes=("bwm", "owm")),
+        Slot("raindropTexture", "Raindrop (engine)", runtime="RAINDROPMAP_STATIC"),
+    ),
+    "L2IBLTERRAIN": (
+        Slot("albedoRoughAMap", "Albedo + Rough A", "", "ALBEDOAUV", "AlbedoA", 0, True, suffixes=("albr", "alba")),
+        Slot("albedoRoughBMap", "Albedo + Rough B", "", "ALBEDOBUV", "AlbedoB", 1, True, suffixes=("albr", "alba")),
+        Slot("patternMap", "Pattern", "", "PATTERNUV", "Pattern", 2, suffixes=("pt",)),
+        Slot("mixSpecularMap", "Mix / Specular", "", "MIXSPECUV", "MixSpecularA", 3, suffixes=("mx",)),
+        Slot("albedoRoughCMap", "Albedo + Rough C", "", "ALBEDOCUV", "AlbedoC", 4, True, suffixes=("albr", "alba")),
+        Slot("normalAMap", "Normal A", "", "NORMALAUV", "NormalA", 5, suffixes=("nm",)),
+        Slot("normalBMap", "Normal B", "", "NORMALBUV", "NormalB", 6, suffixes=("nm",)),
+        Slot("splatterMap", "Splatter", "", "SPLATTERUV", "Splatter", 7, suffixes=("spl",)),
+        Slot("splatterOverlayMap", "Splatter Overlay", "SPLATTEROVERLAYMAP", "SPLATTEROVERLAYUV", "", 8, suffixes=("ova",), verified=False),
+        Slot("albedoRoughDMap", "Albedo + Rough D", "", "ALBEDODUV", "AlbedoD", 9, True, suffixes=("albr", "alba")),
+        Slot("emissiveMap", "Emissive", "EMISSIVEMAP", "EMISSIVEUV", "", -1, True, verified=False),
+    ),
+}
+
+# terrain: the number of maps in use is stored as a count instead of one flag per map
+TERRAIN_COUNTS = {
+    "ALBEDOMAPS": ("albedoRoughAMap", "albedoRoughBMap", "albedoRoughCMap", "albedoRoughDMap"),
+    "NORMALMAPS": ("normalAMap", "normalBMap"),
+}
+
+TEX_FLAGS_FULL = ["CUBETF_AUTOMIPMAP", "CUBETF_TRILINEAR", "CUBETF_OWNEDBYMATERIAL", "CUBETF_NOZBUFFERREQUIRED"]
+
+
+def slots(shader):
+    return SHADERS.get(shader, ())
+
+
+def slot(shader, key):
+    k = (key or "").lower()
+    return next((s for s in slots(shader) if s.key.lower() == k), None)
+
+
+def is_default_texture(name):
+    return not name or str(name).upper().startswith("_DEFTEX")
+
+
+def is_stub(entry):
+    return str(entry.get("Name", "")).startswith(":")
+
+
+def texture_in_use(entry):
+    return (not entry.get("inactive") and not entry.get("runtime")
+            and bool(entry.get("Texture")) and not is_default_texture(entry.get("Texture")))
+
+
+def update_map_flags(d):
+    """Switch every map flag on/off according to whether its slot has a texture.
+    Only flags that already exist in the JSON are touched. Returns the changed flags."""
+    sh = d.get("shader", "")
+    pf = d.get("preprocessorFlags")
+    if not isinstance(pf, dict):
+        return {}
+    used = {str(t.get("Name", "")).lower() for t in d.get("textures", []) if texture_in_use(t)}
+    changed = {}
+    for s in slots(sh):
+        if s.map_flag and s.map_flag in pf:
+            want = "@Null" if s.key.lower() in used else "@Undef"
+            if s.key.lower() == next((x.key.lower() for x in slots(sh) if x.chan == 0), "") and want == "@Undef":
+                continue                      # the albedo map can't be switched off (engine default)
+            if pf[s.map_flag] != want:
+                pf[s.map_flag] = want
+                changed[s.map_flag] = want
+    if sh == "L2IBLTERRAIN":
+        for flag, keys in TERRAIN_COUNTS.items():
+            if flag in pf:
+                filled = [i + 1 for i, k in enumerate(keys) if k.lower() in used]
+                want = str(max(filled) if filled else 1)
+                if pf[flag] != want:
+                    pf[flag] = want
+                    changed[flag] = want
+    return changed
+
+
+def new_entry(shader, key, texture, like=None):
+    """Texture entry for a slot, in the style of the material's other entries."""
+    s = slot(shader, key)
+    colour_style = like is not None and like.get("StageType") in ("CUBETST_SRGB", "CUBETST_LINEAR")
+    srgb = s.srgb if s else ("normal" not in key.lower() and "mask" not in key.lower())
+    if colour_style:
+        stage = "CUBETST_SRGB" if srgb else "CUBETST_LINEAR"
+    else:
+        stage = "CUBETST_DIFFUSEMAP" if srgb else "CUBETST_BUMPMAP"
+    return {"AnisoLevel": 0, "ChromaColor": 0, "Flags": list(TEX_FLAGS_FULL), "FrameCount": 1, "MipBias": 0,
+            "MipLevels": -1, "Name": key, "ShaderPass": 0, "ShadowMipBias": 0, "StageType": stage,
+            "TexChannel": max(s.chan, 0) if s else 0, "Texture": texture, "hasDefault": True,
+            "inactive": False, "runtime": False}
+
+
+def stub_entry(chan, srgb=False):
+    """Inactive placeholder, named by slot id as the game's own files do."""
+    return {"AnisoLevel": 0, "ChromaColor": 0, "Flags": None, "FrameCount": 1, "MipBias": 0, "MipLevels": 1,
+            "Name": ":%d" % chan, "ShaderPass": 0, "ShadowMipBias": 0,
+            "StageType": "CUBETST_DIFFUSEMAP" if srgb else "CUBETST_BUMPMAP", "TexChannel": 0, "Texture": "",
+            "hasDefault": False, "inactive": True, "runtime": False}
+
+
+def add_texture(d, key, texture=""):
+    """Put a texture into slot `key`: reuse the slot's entry, else its ':<chan>' placeholder, else append."""
+    sh = d.get("shader", "")
+    texs = d.setdefault("textures", [])
+    s = slot(sh, key)
+    like = next((t for t in texs if not is_stub(t) and not t.get("runtime")), None)
+    for t in texs:
+        if str(t.get("Name", "")).lower() == key.lower() and not t.get("runtime"):
+            t["Texture"], t["inactive"], t["hasDefault"] = texture, False, True
+            if t.get("Flags") is None:
+                t["Flags"] = list(TEX_FLAGS_FULL)
+            update_map_flags(d)
+            return t
+    if s is not None and s.chan >= 0:
+        for i, t in enumerate(texs):
+            if t.get("Name") == ":%d" % s.chan:
+                texs[i] = new_entry(sh, key, texture, like)
+                update_map_flags(d)
+                return texs[i]
+    e = new_entry(sh, key, texture, like)
+    texs.append(e)
+    update_map_flags(d)
+    return e
+
+
+def remove_texture(d, index):
+    """Remove a slot: known slots become a ':<chan>' placeholder (as the game writes them)."""
+    texs = d.get("textures", [])
+    if not 0 <= index < len(texs):
+        return
+    t = texs[index]
+    s = slot(d.get("shader", ""), t.get("Name"))
+    if s is not None and s.chan >= 0 and not s.runtime:
+        texs[index] = stub_entry(s.chan, s.srgb)
+    else:
+        del texs[index]
+    update_map_flags(d)
+
+
+def autofill(shader, filenames, taken=()):
+    """{slot key: file name} by file suffix (_alb, _nm, _aos ...). Several files with the same suffix
+    fill matching slots in order (two _nm files -> normal A and B)."""
+    import os
+    out, taken = {}, {t.lower() for t in taken}
+    for f in sorted(filenames, key=str.lower):
+        suf = os.path.splitext(os.path.basename(f))[0].lower().rsplit("_", 1)[-1]
+        for s in slots(shader):
+            if s.runtime or s.key.lower() in taken or s.key in out:
+                continue
+            if suf in s.suffixes:
+                out[s.key] = f
+                break
+    return out
