@@ -1,0 +1,946 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""rFactor 2 material JSON support: lossless storage on Blender materials, a generic editor
+for every field (Material Properties > rFactor 2 Material), shader switching, texture slots,
+preview rebuilding and writing the JSON files back in rF2 Material Editor format."""
+
+import copy
+import hashlib
+import json
+import os
+import re
+
+import bpy
+from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
+                       FloatVectorProperty, IntProperty, StringProperty)
+from bpy.types import Operator, Panel, PropertyGroup
+
+from . import rf2_jsonfmt as F
+from . import rf2_materials
+
+TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
+_SUFFIX = re.compile(r"\.\d{3}$")
+
+UV_ITEMS = [(x, x, "") for x in ("UV_A", "UV_B", "UV_C", "UV_D", "WorldPlanar")]
+BLEND_VALUES = ("CUBEAB_ZERO", "CUBEAB_ONE", "CUBEAB_SRCCOLOR", "CUBEAB_INVSRCCOLOR",
+                "CUBEAB_SRCALPHA", "CUBEAB_INVSRCALPHA", "CUBEAB_DESTALPHA", "CUBEAB_INVDESTALPHA",
+                "CUBEAB_DESTCOLOR", "CUBEAB_INVDESTCOLOR", "CUBEAB_SRCALPHASAT")
+BLEND_ITEMS = [(x, x.replace("CUBEAB_", ""), "") for x in BLEND_VALUES]
+STAGE_VALUES = ("CUBETST_SRGB", "CUBETST_LINEAR", "CUBETST_DIFFUSEMAP", "CUBETST_RAINDROPMAP_STATIC",
+                "CUBETST_BUMPMAP", "CUBETST_SPECULARMAP", "CUBETST_DETAILMAP")
+STAGE_ITEMS = [(x, x.replace("CUBETST_", ""), "") for x in STAGE_VALUES]
+
+_suspend = 0          # >0 while entries are being (re)built: no write-back
+SLOT_ALIASES = (
+    {"stex0", "albedomap", "albedoroughmap", "albedoroughamap", "diffusemap"},
+    {"normalmap", "normalamap", "bumpmap"},
+)
+_templates_cache = {}
+
+
+def base_name(name):
+    return _SUFFIX.sub("", name)
+
+
+def material_rf2_name(mat):
+    """Material name as written into the GMT and the JSON (they must match).
+    Keeps the original GMT name unless the user renamed the material in Blender."""
+    orig = mat.get("gmt_name", "") if mat is not None else ""
+    cur = base_name(mat.name) if mat is not None else "DEFAULT"
+    if orig and cur.upper() in (orig.upper(), base_name(orig).upper()):
+        return orig
+    return cur
+
+
+# ---------------------------------------------------------------------------
+# storage
+# ---------------------------------------------------------------------------
+
+def canonical_hash(d):
+    return hashlib.sha1(json.dumps(d, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def has_json(mat):
+    return mat is not None and bool(mat.get("rf2_json"))
+
+
+def get_json(mat):
+    try:
+        return json.loads(mat["rf2_json"])
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def set_json(mat, d):
+    mat["rf2_json"] = F.dumps(d)
+    mat["rf2_shader"] = d.get("shader", "")
+
+
+def attach_json(mat, text, path=""):
+    """Store an original JSON (exact text) on a material. The hash is the 'unchanged' baseline."""
+    d = json.loads(text)
+    mat["rf2_json"] = text
+    mat["rf2_json_orig"] = text
+    mat["rf2_json_hash"] = canonical_hash(d)
+    mat["rf2_json_file"] = path
+    mat["rf2_shader"] = d.get("shader", "")
+
+
+def is_modified(mat):
+    d = get_json(mat)
+    if d is None:
+        return False
+    return canonical_hash(d) != mat.get("rf2_json_hash", "")
+
+
+def mark_saved(mat, path=None):
+    d = get_json(mat)
+    if d is not None:
+        mat["rf2_json_hash"] = canonical_hash(d)
+        mat["rf2_json_orig"] = mat["rf2_json"]
+    if path:
+        mat["rf2_json_file"] = path
+
+
+def json_text_for_export(mat, gmt_material_name=None):
+    """Exact original text if unchanged, otherwise rF2 Material Editor formatting."""
+    d = get_json(mat)
+    if d is None:
+        return None
+    if gmt_material_name and d.get("name") != gmt_material_name:
+        d["name"] = gmt_material_name
+    if canonical_hash(d) == mat.get("rf2_json_hash") and mat.get("rf2_json_orig"):
+        return mat["rf2_json_orig"]
+    return F.dumps(d)
+
+
+# ---------------------------------------------------------------------------
+# texture lookup + preview
+# ---------------------------------------------------------------------------
+
+class TexFinder:
+    def __init__(self, dirs):
+        self.index = {}
+        for d in dirs:
+            if d and os.path.isdir(d):
+                try:
+                    for fn in os.listdir(d):
+                        self.index.setdefault(fn.lower(), os.path.join(d, fn))
+                except OSError:
+                    pass
+
+    def find(self, name, exts=TEX_EXTS):
+        base = os.path.basename(str(name).replace("\\", "/")).lower()
+        if base in self.index:
+            return self.index[base]
+        stem = os.path.splitext(base)[0]
+        for s in (base, stem):
+            for e in exts:
+                if s + e in self.index:
+                    return self.index[s + e]
+        return None
+
+
+def scene_dirs(scene, key):
+    v = scene.get(key, "") if scene else ""
+    return [p for p in str(v).split("|") if p]
+
+
+def add_scene_dirs(scene, key, dirs):
+    cur = scene_dirs(scene, key)
+    for d in dirs:
+        if d and d not in cur:
+            cur.append(d)
+    scene[key] = "|".join(cur)
+
+
+def tex_finder_for(mat, scene):
+    dirs = scene_dirs(scene, "rf2_tex_dirs")
+    jf = mat.get("rf2_json_file", "")
+    if jf:
+        jd = os.path.dirname(jf)
+        dirs += [jd, os.path.dirname(jd), os.path.join(os.path.dirname(jd), "MAPs"),
+                 os.path.join(os.path.dirname(jd), "Maps")]
+    return TexFinder(dirs)
+
+
+def rebuild_preview(mat, scene=None, flip_green=True):
+    d = get_json(mat)
+    if d is None:
+        return set()
+    scene = scene or bpy.context.scene
+    missing = set()
+    rf2_materials.build_material(d, tex_finder_for(mat, scene), TEX_EXTS, missing, flip_green, mat=mat)
+    mat["rf2_preview"] = True
+    return missing
+
+
+# ---------------------------------------------------------------------------
+# templates / shader switching
+# ---------------------------------------------------------------------------
+
+def bundled_templates():
+    if "bundled" not in _templates_cache:
+        path = os.path.join(os.path.dirname(__file__), "shader_templates.json")
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                _templates_cache["bundled"] = json.load(fh)
+        except (OSError, ValueError):
+            _templates_cache["bundled"] = {}
+    return _templates_cache["bundled"]
+
+
+def available_templates(scene=None):
+    """shader -> template dict. Materials of the loaded track win over the bundled ones."""
+    out = {k: copy.deepcopy(v) for k, v in bundled_templates().items()}
+    if scene is not None:
+        for d in scene_dirs(scene, "rf2_material_dirs"):
+            if not os.path.isdir(d):
+                continue
+            for fn in sorted(os.listdir(d)):
+                if not fn.lower().endswith(".json"):
+                    continue
+                try:
+                    with open(os.path.join(d, fn), "r", encoding="utf-8-sig") as fh:
+                        j = json.load(fh)
+                except (OSError, ValueError):
+                    continue
+                sh = j.get("shader") if isinstance(j, dict) else None
+                if sh and sh not in out:
+                    j["name"] = ""
+                    for t in j.get("textures", []):
+                        if not str(t.get("Texture", "")).startswith("_"):
+                            t["Texture"] = ""
+                    out[sh] = j
+    return out
+
+
+def switch_shader(old, template):
+    """New JSON from template, keeping everything of the old material that still applies."""
+    new = copy.deepcopy(template)
+    new["name"] = old.get("name", "")
+    old_tex = {t.get("Name"): t for t in old.get("textures", [])}
+    new["textures"] = [copy.deepcopy(old_tex[t.get("Name")]) if t.get("Name") in old_tex else t
+                       for t in new.get("textures", [])]
+    # slots with different names but the same meaning (e.g. sTex0 -> albedoMap)
+    for group in SLOT_ALIASES:
+        src = next((old_tex[n] for n in old_tex if n.lower() in group and old_tex[n].get("Texture")), None)
+        if src is None:
+            continue
+        for t in new["textures"]:
+            if str(t.get("Name", "")).lower() in group and not t.get("Texture"):
+                t["Texture"] = src["Texture"]
+                break
+    pf_old = old.get("preprocessorFlags", {})
+    for k in list(new.get("preprocessorFlags", {})):
+        if k in pf_old:
+            new["preprocessorFlags"][k] = pf_old[k]
+
+    def merge(dst, src):
+        for k, v in dst.items():
+            if k in src:
+                if isinstance(v, dict) and isinstance(src[k], dict):
+                    merge(v, src[k])
+                elif type(v) is type(src[k]) or (isinstance(v, (int, float)) and isinstance(src[k], (int, float))):
+                    if not isinstance(v, list) or len(v) == len(src[k]):
+                        dst[k] = copy.deepcopy(src[k])
+    merge(new.get("parameters", {}), old.get("parameters", {}))
+    return new
+
+
+# ---------------------------------------------------------------------------
+# generic field editor
+# ---------------------------------------------------------------------------
+
+def _get_at(d, path):
+    for p in path:
+        d = d[p]
+    return d
+
+
+def _set_at(d, path, value):
+    for p in path[:-1]:
+        d = d[p]
+    d[path[-1]] = value
+
+
+def _is_color_key(key):
+    k = key.lower()
+    return any(w in k for w in ("colour", "color", "albedo", "tint"))
+
+
+def _entry_value(e):
+    k = e.kind
+    if k == "NUM":
+        v = e.f
+        return int(round(v)) if e.was_int and abs(v - round(v)) < 1e-9 else float(v)
+    if k == "INT":
+        return int(e.i)
+    if k == "BOOL":
+        return bool(e.b)
+    if k == "STR":
+        return e.s
+    if k == "RAW":
+        return json.loads(e.s)
+    if k == "LIST":
+        return [x.strip() for x in e.s.split(",") if x.strip()]
+    if k == "UV":
+        return e.uv
+    if k == "TOGGLE":
+        return "@Null" if e.b else "@Undef"
+    if k == "BLEND":
+        return e.blend
+    if k == "STAGE":
+        return e.stage
+    if k in ("VEC", "COLOR"):
+        src = e.c if k == "COLOR" else e.v
+        out = []
+        for idx in range(e.vlen):
+            v = float(src[idx])
+            orig_int = (e.int_mask >> idx) & 1
+            out.append(int(round(v)) if orig_int and abs(v - round(v)) < 1e-9 else v)
+        return out
+    return None
+
+
+_PREVIEW_HINTS = ("textures", "UV_Scale", "Material_Adjust", "Base_Material", "UV", "shader",
+                  "srcBlend")
+
+
+def _on_edit(self, context):
+    if _suspend:
+        return
+    mat = self.id_data
+    d = get_json(mat)
+    if d is None:
+        return
+    try:
+        _set_at(d, json.loads(self.path), _entry_value(self))
+    except (KeyError, IndexError, TypeError, ValueError):
+        return
+    set_json(mat, d)
+    if mat.get("rf2_preview") and getattr(mat.rf2, "auto_preview", True):
+        if any(h in self.path for h in _PREVIEW_HINTS):
+            try:
+                rebuild_preview(mat, context.scene if context else None)
+            except Exception:  # never break editing because of the preview
+                pass
+
+
+class RF2JsonEntry(PropertyGroup):
+    path: StringProperty()
+    section: StringProperty()
+    label: StringProperty()
+    kind: StringProperty()
+    advanced: BoolProperty()
+    was_int: BoolProperty()
+    int_mask: IntProperty()
+    vlen: IntProperty()
+    f: FloatProperty(update=_on_edit, precision=4, step=1)
+    i: IntProperty(update=_on_edit)
+    b: BoolProperty(update=_on_edit)
+    s: StringProperty(update=_on_edit)
+    v: FloatVectorProperty(size=4, update=_on_edit, precision=4, step=1)
+    c: FloatVectorProperty(size=4, subtype="COLOR", soft_min=0.0, soft_max=1.0, update=_on_edit)
+    uv: EnumProperty(items=UV_ITEMS, update=_on_edit)
+    blend: EnumProperty(items=BLEND_ITEMS, update=_on_edit)
+    stage: EnumProperty(items=STAGE_ITEMS, update=_on_edit)
+
+
+class RF2MaterialSettings(PropertyGroup):
+    entries: CollectionProperty(type=RF2JsonEntry)
+    built_from: StringProperty()   # hash of the JSON the entries were built from
+    show_general: BoolProperty(name="General", default=True)
+    show_textures: BoolProperty(name="Textures", default=True)
+    show_flags: BoolProperty(name="Shader Configuration (preprocessorFlags)", default=False)
+    show_params: BoolProperty(name="Parameters", default=True)
+    show_other: BoolProperty(name="Other", default=False)
+    show_advanced: BoolProperty(name="Advanced texture fields", default=False)
+    auto_preview: BoolProperty(name="Auto Preview", default=True,
+                               description="Rebuild the preview nodes when textures, UVs or parameters change")
+
+
+_TEX_MAIN = ("Name", "Texture", "StageType", "inactive")
+
+
+def _add(coll, path, section, label, value, key="", advanced=False):
+    e = coll.add()
+    e.path = json.dumps(path)
+    e.section = section
+    e.label = label
+    e.advanced = advanced
+    if isinstance(value, bool):
+        e.kind = "BOOL"
+        e.b = value
+    elif isinstance(value, int) and key in ("sortOffset",) or (isinstance(value, int) and section.startswith("tex:")):
+        e.kind = "INT"
+        e.i = value
+    elif isinstance(value, (int, float)):
+        e.kind = "NUM"
+        e.was_int = isinstance(value, int)
+        e.f = float(value)
+    elif isinstance(value, str):
+        if key in ("srcBlend", "dstBlend") and value in BLEND_VALUES:
+            e.kind = "BLEND"
+            e.blend = value
+        elif key == "StageType" and value in STAGE_VALUES:
+            e.kind = "STAGE"
+            e.stage = value
+        elif section == "flags" and key.endswith("UV") and value in [i[0] for i in UV_ITEMS]:
+            e.kind = "UV"
+            e.uv = value
+        elif section == "flags" and value in ("@Null", "@Undef"):
+            e.kind = "TOGGLE"
+            e.b = value == "@Null"
+        else:
+            e.kind = "STR"
+            e.s = value
+    elif isinstance(value, list) and all(isinstance(x, str) for x in value):
+        e.kind = "LIST"
+        e.s = ", ".join(value)
+    elif isinstance(value, list) and 0 < len(value) <= 4 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in value):
+        e.vlen = len(value)
+        e.int_mask = sum(1 << i for i, x in enumerate(value) if isinstance(x, int))
+        vals = [float(x) for x in value] + [0.0] * (4 - len(value))
+        if len(value) == 4 and _is_color_key(key):
+            e.kind = "COLOR"
+            e.c = vals
+        else:
+            e.kind = "VEC"
+            e.v = vals
+    else:
+        e.kind = "RAW"
+        e.s = json.dumps(value)
+    return e
+
+
+def build_entries(mat):
+    global _suspend
+    d = get_json(mat)
+    st = mat.rf2
+    _suspend += 1
+    try:
+        st.entries.clear()
+        if d is None:
+            return
+        for key in ("shader", "srcBlend", "dstBlend", "sortOffset", "refName", "flags"):
+            if key in d and key != "shader":
+                _add(st.entries, [key], "general", key, d[key], key)
+        for ti, t in enumerate(d.get("textures", [])):
+            for k, v in t.items():
+                _add(st.entries, ["textures", ti, k], "tex:%d" % ti, k, v, k, advanced=k not in _TEX_MAIN)
+        for k, v in d.get("preprocessorFlags", {}).items():
+            _add(st.entries, ["preprocessorFlags", k], "flags", k, v, k)
+
+        def walk(obj, path, section):
+            for k, v in obj.items():
+                if isinstance(v, dict):
+                    walk(v, path + [k], "param:" + "/".join(path[1:] + [k]))
+                else:
+                    _add(st.entries, path + [k], section, k, v, k)
+        walk(d.get("parameters", {}), ["parameters"], "param:")
+        known = {"name", "shader", "srcBlend", "dstBlend", "sortOffset", "refName", "flags",
+                 "textures", "preprocessorFlags", "parameters"}
+        for k, v in d.items():
+            if k in known:
+                continue
+            if isinstance(v, dict):
+                walk(v, [k], "other:" + k)
+            else:
+                _add(st.entries, [k], "other", k, v, k)
+        st.built_from = canonical_hash(d)
+    finally:
+        _suspend -= 1
+
+
+def entries_in_sync(mat):
+    d = get_json(mat)
+    return d is not None and mat.rf2.built_from == canonical_hash(d)
+
+
+# ---------------------------------------------------------------------------
+# operators
+# ---------------------------------------------------------------------------
+
+def _active_mat(context):
+    ob = context.object
+    return ob.active_material if ob else None
+
+
+class RF2_OT_json_refresh(Operator):
+    """Rebuild the editor fields from the material's JSON"""
+    bl_idname = "rf2.json_refresh"
+    bl_label = "Refresh Fields"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        if not has_json(mat):
+            return {"CANCELLED"}
+        build_entries(mat)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_preview(Operator):
+    """Rebuild the Blender preview nodes from the JSON (approximation of the rF2 shader)"""
+    bl_idname = "rf2.json_preview"
+    bl_label = "Update Preview"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        if not has_json(mat):
+            return {"CANCELLED"}
+        missing = rebuild_preview(mat, context.scene)
+        if missing:
+            self.report({"WARNING"}, "Textures not found: %s" % ", ".join(sorted(missing)[:6]))
+        return {"FINISHED"}
+
+
+def _template_items(self, context):
+    temps = available_templates(context.scene if context else None)
+    items = [(k, k, "") for k in sorted(temps)]
+    return items or [("NONE", "No templates", "")]
+
+
+class RF2_OT_json_change_shader(Operator):
+    """Switch the shader. Textures, flags and parameters that exist in both shaders are kept"""
+    bl_idname = "rf2.json_change_shader"
+    bl_label = "Change Shader"
+    bl_options = {"REGISTER", "UNDO"}
+    bl_property = "shader"
+
+    shader: EnumProperty(name="Shader", items=_template_items)
+
+    def invoke(self, context, event):
+        context.window_manager.invoke_search_popup(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        d = get_json(mat)
+        temps = available_templates(context.scene)
+        if d is None or self.shader not in temps:
+            return {"CANCELLED"}
+        set_json(mat, switch_shader(d, temps[self.shader]))
+        build_entries(mat)
+        if mat.get("rf2_preview"):
+            rebuild_preview(mat, context.scene)
+        self.report({"INFO"}, "Shader set to %s" % self.shader)
+        return {"FINISHED"}
+
+
+def find_existing_json(scene, name):
+    for d in scene_dirs(scene, "rf2_material_dirs"):
+        p = os.path.join(d, name + ".json")
+        if os.path.isfile(p):
+            return p
+        if os.path.isdir(d):
+            for fn in os.listdir(d):
+                if fn.lower() == (name + ".json").lower():
+                    return os.path.join(d, fn)
+    return None
+
+
+class RF2_OT_json_create(Operator):
+    """Give this material an rFactor 2 material JSON (loads an existing file of the same name if
+    there is one in the MaterialPath, otherwise creates one from a shader template)"""
+    bl_idname = "rf2.json_create"
+    bl_label = "Create rF2 Material JSON"
+    bl_options = {"REGISTER", "UNDO"}
+    bl_property = "shader"
+
+    shader: EnumProperty(name="Shader", items=_template_items)
+
+    def invoke(self, context, event):
+        mat = _active_mat(context)
+        if mat is not None:
+            name = material_rf2_name(mat)
+            existing = find_existing_json(context.scene, name)
+            if existing:
+                with open(existing, "rb") as fh:
+                    attach_json(mat, fh.read().decode("utf-8-sig"), existing)
+                build_entries(mat)
+                self.report({"INFO"}, "Loaded existing %s" % os.path.basename(existing))
+                return {"FINISHED"}
+        context.window_manager.invoke_search_popup(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        temps = available_templates(context.scene)
+        if mat is None or self.shader not in temps:
+            return {"CANCELLED"}
+        d = copy.deepcopy(temps[self.shader])
+        d["name"] = material_rf2_name(mat)
+        # use the image connected to Base Color for the first albedo slot
+        img = None
+        if mat.node_tree:
+            for n in mat.node_tree.nodes:
+                if n.type == "TEX_IMAGE" and n.image:
+                    img = n.image
+                    break
+        if img is not None:
+            stem = os.path.splitext(os.path.basename(bpy.path.abspath(img.filepath) or img.name))[0]
+            for t in d.get("textures", []):
+                if t.get("Name", "").lower() in ("albedomap", "stex0", "albedoroughamap", "albedoroughmap"):
+                    t["Texture"] = stem
+                    break
+        set_json(mat, d)
+        mat["rf2_json_hash"] = ""     # new -> always exported
+        mat["rf2_json_orig"] = ""
+        mat["rf2_json_file"] = ""
+        build_entries(mat)
+        rebuild_preview(mat, context.scene)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_load_file(Operator):
+    """Replace this material's JSON with a .json file (e.g. one downloaded from the rF2 Material Editor)"""
+    bl_idname = "rf2.json_load_file"
+    bl_label = "Load JSON File"
+    bl_options = {"REGISTER", "UNDO"}
+
+    filepath: StringProperty(subtype="FILE_PATH")
+    filter_glob: StringProperty(default="*.json", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        try:
+            with open(self.filepath, "rb") as fh:
+                d = json.loads(fh.read().decode("utf-8-sig"))
+        except (OSError, ValueError) as ex:
+            self.report({"ERROR"}, str(ex))
+            return {"CANCELLED"}
+        d["name"] = material_rf2_name(mat)
+        if not mat.get("rf2_json_hash"):
+            mat["rf2_json_hash"] = ""
+        set_json(mat, d)
+        build_entries(mat)
+        rebuild_preview(mat, context.scene)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_revert(Operator):
+    """Discard all JSON edits of this material (back to the last imported/exported state)"""
+    bl_idname = "rf2.json_revert"
+    bl_label = "Revert JSON"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        if not mat or not mat.get("rf2_json_orig"):
+            self.report({"WARNING"}, "No saved state to revert to")
+            return {"CANCELLED"}
+        mat["rf2_json"] = mat["rf2_json_orig"]
+        build_entries(mat)
+        if mat.get("rf2_preview"):
+            rebuild_preview(mat, context.scene)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_texture_pick(Operator):
+    """Choose the texture file for this slot (the JSON stores the file name without extension;
+    the file must be in one of the track's texture folders, e.g. MAPs)"""
+    bl_idname = "rf2.json_texture_pick"
+    bl_label = "Pick Texture"
+    bl_options = {"REGISTER", "UNDO"}
+
+    index: IntProperty()
+    filepath: StringProperty(subtype="FILE_PATH")
+    filter_glob: StringProperty(default="*.dds;*.tga;*.png;*.bmp;*.jpg", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        d = get_json(mat)
+        if d is None or not (0 <= self.index < len(d.get("textures", []))):
+            return {"CANCELLED"}
+        d["textures"][self.index]["Texture"] = os.path.splitext(os.path.basename(self.filepath))[0]
+        set_json(mat, d)
+        add_scene_dirs(context.scene, "rf2_tex_dirs", [os.path.dirname(self.filepath)])
+        build_entries(mat)
+        if mat.get("rf2_preview"):
+            rebuild_preview(mat, context.scene)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_texture_add(Operator):
+    """Add a texture slot (copies the structure of an existing slot)"""
+    bl_idname = "rf2.json_texture_add"
+    bl_label = "Add Texture Slot"
+    bl_options = {"REGISTER", "UNDO"}
+
+    slot_name: StringProperty(name="Slot Name", default="normalMap")
+    texture: StringProperty(name="Texture", default="")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        d = get_json(mat)
+        if d is None:
+            return {"CANCELLED"}
+        tex = d.setdefault("textures", [])
+        proto = copy.deepcopy(tex[0]) if tex else {
+            "AnisoLevel": 0, "ChromaColor": 0, "Flags": ["CUBETF_AUTOMIPMAP", "CUBETF_TRILINEAR",
+                                                         "CUBETF_OWNEDBYMATERIAL"],
+            "FrameCount": 1, "MipBias": 0, "MipLevels": -1, "Name": "", "ShaderPass": 0,
+            "ShadowMipBias": 0, "StageType": "CUBETST_SRGB", "TexChannel": 0, "Texture": "",
+            "hasDefault": False, "inactive": False, "runtime": False}
+        proto["Name"] = self.slot_name
+        proto["Texture"] = self.texture
+        proto["inactive"] = False
+        proto["runtime"] = False
+        if "normal" in self.slot_name.lower() or "mask" in self.slot_name.lower():
+            proto["StageType"] = "CUBETST_LINEAR"
+        tex.append(proto)
+        tex.sort(key=lambda t: str(t.get("Name", "")).lower())   # rF2 keeps slots sorted by name
+        set_json(mat, d)
+        build_entries(mat)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_texture_remove(Operator):
+    """Remove this texture slot"""
+    bl_idname = "rf2.json_texture_remove"
+    bl_label = "Remove Texture Slot"
+    bl_options = {"REGISTER", "UNDO"}
+
+    index: IntProperty()
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        d = get_json(mat)
+        if d is None or not (0 <= self.index < len(d.get("textures", []))):
+            return {"CANCELLED"}
+        del d["textures"][self.index]
+        set_json(mat, d)
+        build_entries(mat)
+        if mat.get("rf2_preview"):
+            rebuild_preview(mat, context.scene)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_flag_add(Operator):
+    """Add a shader configuration flag (preprocessorFlags), e.g. NORMALMAP = @Null"""
+    bl_idname = "rf2.json_flag_add"
+    bl_label = "Add Flag"
+    bl_options = {"REGISTER", "UNDO"}
+
+    key: StringProperty(name="Flag", default="")
+    value: StringProperty(name="Value", default="@Null",
+                          description="@Null = on, @Undef = off, UV_A..UV_D / WorldPlanar for *UV flags")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        d = get_json(mat)
+        if d is None or not self.key.strip():
+            return {"CANCELLED"}
+        pf = d.setdefault("preprocessorFlags", {})
+        pf[self.key.strip().upper()] = self.value.strip()
+        d["preprocessorFlags"] = dict(sorted(pf.items()))
+        set_json(mat, d)
+        build_entries(mat)
+        return {"FINISHED"}
+
+
+class RF2_OT_json_export_active(Operator):
+    """Write this material's JSON file now (to its original file, or the MaterialPath)"""
+    bl_idname = "rf2.json_export_active"
+    bl_label = "Save JSON"
+    bl_options = {"REGISTER"}
+
+    def execute(self, context):
+        mat = _active_mat(context)
+        if not has_json(mat):
+            return {"CANCELLED"}
+        path = write_material_json(mat, context.scene, backup=True)
+        if not path:
+            self.report({"ERROR"}, "No MaterialPath known - use File > Export > rFactor 2 with a folder")
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Saved %s" % path)
+        return {"FINISHED"}
+
+
+def material_json_path(mat, scene, folder=None):
+    name = material_rf2_name(mat)
+    if folder:
+        return os.path.join(folder, name + ".json")
+    jf = mat.get("rf2_json_file", "")
+    if jf and os.path.isdir(os.path.dirname(jf)):
+        if os.path.splitext(os.path.basename(jf))[0].upper() == name.upper():
+            return jf
+        return os.path.join(os.path.dirname(jf), name + ".json")   # material was renamed
+    dirs = [d for d in scene_dirs(scene, "rf2_material_dirs") if os.path.isdir(d)]
+    return os.path.join(dirs[0], name + ".json") if dirs else None
+
+
+def write_material_json(mat, scene, folder=None, backup=True):
+    import shutil
+    path = material_json_path(mat, scene, folder)
+    if not path:
+        return None
+    text = json_text_for_export(mat, material_rf2_name(mat))
+    if backup and os.path.isfile(path):
+        shutil.copy2(path, path + ".bak")
+    with open(path, "wb") as fh:
+        fh.write(text.encode("utf-8"))
+    if folder is None:
+        mark_saved(mat, path)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# panel
+# ---------------------------------------------------------------------------
+
+def _draw_entry(layout, e, label=None):
+    label = e.label if label is None else label
+    k = e.kind
+    if k == "NUM":
+        layout.prop(e, "f", text=label)
+    elif k == "INT":
+        layout.prop(e, "i", text=label)
+    elif k in ("BOOL", "TOGGLE"):
+        layout.prop(e, "b", text=label)
+    elif k in ("STR", "LIST", "RAW"):
+        layout.prop(e, "s", text=label)
+    elif k == "UV":
+        layout.prop(e, "uv", text=label)
+    elif k == "BLEND":
+        layout.prop(e, "blend", text=label)
+    elif k == "STAGE":
+        layout.prop(e, "stage", text=label)
+    elif k == "COLOR":
+        layout.prop(e, "c", text=label)
+    elif k == "VEC":
+        row = layout.row(align=True)
+        row.label(text=label)
+        for i in range(e.vlen):
+            row.prop(e, "v", index=i, text="")
+
+
+class MATERIAL_PT_rf2_json(Panel):
+    bl_label = "rFactor 2 Material (JSON)"
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "material"
+
+    @classmethod
+    def poll(cls, context):
+        return _active_mat(context) is not None
+
+    def draw(self, context):
+        layout = self.layout
+        mat = _active_mat(context)
+        if not has_json(mat):
+            layout.label(text="This material has no rF2 material JSON.")
+            layout.operator(RF2_OT_json_create.bl_idname, icon="ADD")
+            layout.operator(RF2_OT_json_load_file.bl_idname, icon="FILEBROWSER")
+            return
+        st = mat.rf2
+        d = get_json(mat) or {}
+        head = layout.column(align=True)
+        row = head.row(align=True)
+        row.label(text="%s  ·  %s" % (d.get("name") or base_name(mat.name), d.get("shader", "?")),
+                  icon="MATERIAL")
+        row = head.row(align=True)
+        row.operator(RF2_OT_json_change_shader.bl_idname, icon="SHADING_RENDERED")
+        row.operator(RF2_OT_json_preview.bl_idname, icon="FILE_REFRESH")
+        row = head.row(align=True)
+        row.operator(RF2_OT_json_export_active.bl_idname, icon="FILE_TICK")
+        row.operator(RF2_OT_json_load_file.bl_idname, text="Load", icon="FILEBROWSER")
+        row.operator(RF2_OT_json_revert.bl_idname, text="Revert", icon="LOOP_BACK")
+        mod = is_modified(mat) or not mat.get("rf2_json_hash")
+        head.label(text=("Modified - will be exported" if mod else "Unchanged"),
+                   icon="ERROR" if mod else "CHECKMARK")
+        if not entries_in_sync(mat):
+            layout.operator(RF2_OT_json_refresh.bl_idname, text="Load fields for editing", icon="FILE_REFRESH")
+            return
+        layout.prop(st, "auto_preview")
+
+        groups = {}
+        for e in st.entries:
+            groups.setdefault(e.section, []).append(e)
+
+        def section(prop, title):
+            box = layout.box()
+            box.prop(st, prop, text=title, icon="TRIA_DOWN" if getattr(st, prop) else "TRIA_RIGHT", emboss=False)
+            return box if getattr(st, prop) else None
+
+        box = section("show_general", "General")
+        if box:
+            for e in groups.get("general", []):
+                _draw_entry(box, e)
+
+        box = section("show_textures", "Textures (%d)" % len(d.get("textures", [])))
+        if box:
+            box.prop(st, "show_advanced")
+            for ti, t in enumerate(d.get("textures", [])):
+                sub = box.box()
+                r = sub.row(align=True)
+                r.label(text=str(t.get("Name", "slot %d" % ti)), icon="TEXTURE")
+                op = r.operator(RF2_OT_json_texture_pick.bl_idname, text="", icon="FILEBROWSER")
+                op.index = ti
+                op = r.operator(RF2_OT_json_texture_remove.bl_idname, text="", icon="X")
+                op.index = ti
+                for e in groups.get("tex:%d" % ti, []):
+                    if e.label == "Name":
+                        continue
+                    if e.advanced and not st.show_advanced:
+                        continue
+                    _draw_entry(sub, e)
+            box.operator(RF2_OT_json_texture_add.bl_idname, icon="ADD")
+
+        box = section("show_flags", "Shader Configuration")
+        if box:
+            for e in groups.get("flags", []):
+                _draw_entry(box, e)
+            box.operator(RF2_OT_json_flag_add.bl_idname, icon="ADD")
+
+        box = section("show_params", "Parameters")
+        if box:
+            for sec in sorted(s for s in groups if s.startswith("param:")):
+                title = sec[6:] or "parameters"
+                sub = box.box()
+                sub.label(text=title)
+                col = sub.column(align=True)
+                for e in groups[sec]:
+                    _draw_entry(col, e)
+
+        others = [s for s in groups if s.startswith("other")]
+        if others:
+            box = section("show_other", "Other")
+            if box:
+                for sec in sorted(others):
+                    for e in groups[sec]:
+                        _draw_entry(box, e)
+
+
+classes = (RF2JsonEntry, RF2MaterialSettings, RF2_OT_json_refresh, RF2_OT_json_preview,
+           RF2_OT_json_change_shader, RF2_OT_json_create, RF2_OT_json_load_file, RF2_OT_json_revert,
+           RF2_OT_json_texture_pick, RF2_OT_json_texture_add, RF2_OT_json_texture_remove,
+           RF2_OT_json_flag_add, RF2_OT_json_export_active, MATERIAL_PT_rf2_json)
+
+
+def register():
+    for c in classes:
+        bpy.utils.register_class(c)
+    bpy.types.Material.rf2 = bpy.props.PointerProperty(type=RF2MaterialSettings)
+
+
+def unregister():
+    del bpy.types.Material.rf2
+    for c in reversed(classes):
+        bpy.utils.unregister_class(c)
