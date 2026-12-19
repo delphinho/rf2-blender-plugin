@@ -406,7 +406,8 @@ def _on_edit(self, context):
         return
     changed = {}
     if path and path[0] == "textures" and len(path) == 3 and path[2] in ("Texture", "inactive"):
-        changed = SH.update_map_flags(d)          # a map with a texture is switched on, without one off
+        tex = d["textures"][path[1]] if isinstance(path[1], int) and path[1] < len(d["textures"]) else {}
+        changed = SH.update_map_flags(d, [tex.get("Name", "")])   # the edited map: on with a texture, off without
     set_json(mat, d)
     if changed:
         _sync_flag_entries(mat, changed)
@@ -783,7 +784,7 @@ class RF2_OT_json_texture_pick(Operator):
             return {"CANCELLED"}
         t["Texture"] = os.path.splitext(os.path.basename(self.filepath))[0]
         t["inactive"] = False
-        SH.update_map_flags(d)
+        SH.update_map_flags(d, [t.get("Name", "")])
         set_json(mat, d)
         add_scene_dirs(context.scene, "rf2_tex_dirs", [os.path.dirname(self.filepath)])
         build_entries(mat)

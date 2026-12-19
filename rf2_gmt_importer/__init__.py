@@ -96,11 +96,24 @@ def find_locations_root(scn_dir, rel_paths, max_up=6):
     return best
 
 
+def _ci_join(root, parts):
+    """Join path parts, matching each folder name case-insensitively (SCN paths are written on
+    Windows; Linux file systems are case sensitive)."""
+    cur = root
+    for part in parts:
+        nxt = os.path.join(cur, part)
+        if not os.path.isdir(nxt) and os.path.isdir(cur):
+            low = part.lower()
+            nxt = next((os.path.join(cur, e) for e in os.listdir(cur) if e.lower() == low), nxt)
+        cur = nxt
+    return cur
+
+
 def resolve_rel_dirs(root, rel_paths):
     out = []
     for p in rel_paths:
         r = _norm_rel(p)
-        full = root if r in ("", ".") else os.path.join(root, *r.split("/"))
+        full = root if r in ("", ".") else _ci_join(root, r.split("/"))
         if os.path.isdir(full):
             out.append(full)
     return out
@@ -195,11 +208,15 @@ def _gmt_material(gm, finder, alpha):
     return mat
 
 
-def _weld(pos, tris, tri_mat):
+def _weld(pos, tris, tri_mat, extra=None):
     """One Blender vertex per exact position. Triangles lying exactly on top of another one (the back
-    side of double sided cards) get their own layer of vertices, so both sides keep their normals."""
+    side of double sided cards) get their own layer of vertices, so both sides keep their normals.
+    extra: optional (n,k) uint8 per GMT vertex that must also match (bone weights)."""
     import numpy as np
-    pk = np.ascontiguousarray(pos, dtype=np.float32).view(np.dtype((np.void, 12))).ravel()
+    pk = np.ascontiguousarray(pos, dtype=np.float32).view(np.uint8).reshape(len(pos), 12)
+    if extra is not None:
+        pk = np.hstack([pk, np.ascontiguousarray(extra, dtype=np.uint8)])
+    pk = np.ascontiguousarray(pk).view(np.dtype((np.void, pk.shape[1]))).ravel()
     _, pid = np.unique(pk, return_inverse=True)
     pid = pid.ravel()
     tp = pid[tris]                                     # position ids per corner
@@ -225,6 +242,24 @@ def _weld(pos, tris, tri_mat):
     return verts, ctri[keep], tris[keep], tri_mat[keep], int((~keep).sum())
 
 
+def _add_skin(ob, gmesh, ctri, tris, nv):
+    """Skinned (animated) GMT: one vertex group per bone, the bone table is kept on the object."""
+    import base64
+    import numpy as np
+    vmap = np.full(nv, -1, np.int64)                   # Blender vertex -> a GMT vertex
+    vmap[ctri.ravel()] = tris.ravel()
+    idx, w = gmt_format.skin_to_weights(gmesh.skin)
+    groups = [ob.vertex_groups.new(name=n or "bone%d" % i) for i, n in enumerate(gmesh.bone_names)]
+    for bv in range(nv):
+        gv = vmap[bv]
+        if gv < 0:
+            continue
+        for k in range(4):
+            if w[gv, k] > 0 and idx[gv, k] < len(groups):
+                groups[idx[gv, k]].add([bv], float(w[gv, k]), "ADD")
+    ob["gmt_bones"] = base64.b64encode(gmesh.bone_table).decode("ascii")
+
+
 def build_object(gmesh, name, context, collection, finder, mat_cache, opts, missing):
     import numpy as np
 
@@ -236,7 +271,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
     weld = getattr(opts, "weld", True)
 
     if weld:
-        verts, ctri, tris, tri_mat, dropped = _weld(pos, tris, tri_mat)
+        verts, ctri, tris, tri_mat, dropped = _weld(pos, tris, tri_mat,
+                                                    gmesh.skin if gmesh.skinned else None)
     else:
         verts, ctri, dropped = pos, tris, 0
     corner = tris.ravel()                              # GMT vertex index per corner
@@ -318,6 +354,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
     me["gmt_name"] = gmesh.name
 
     ob = bpy.data.objects.new(name, me)
+    if gmesh.skinned and gmesh.skin is not None:
+        _add_skin(ob, gmesh, ctri, tris, nv)
     # moveable objects: vertices are relative to origin + pivot (GMT space, Y up)
     o, pv = gmesh.origin, gmesh.pivot
     loc = (o[0] + pv[0], o[2] + pv[2], o[1] + pv[1])
@@ -604,6 +642,9 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         sc["rf2_scn_path"] = os.path.abspath(scn_path)
         sc["rf2_scn_crlf"] = "\r\n" in scn_text
         sc["rf2_locations_root"] = loc_root
+        anim_spans = {}
+        for sp in rf2_scn.parse_spans(scn_text):
+            anim_spans.setdefault(sp.name.lower(), sp)
         rf2_matjson.add_scene_dirs(sc, "rf2_material_dirs", mdirs)
         rf2_matjson.add_scene_dirs(sc, "rf2_tex_dirs", [opts.texture_dir] + dirs + _texture_dirs(base, ""))
         imported_names = []
@@ -650,7 +691,7 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                     ob = bpy.data.objects.new(name, src_ob.data)
                     coll.objects.link(ob)
                     for k in ("gmt_file", "gmt_source", "gmt_name", "gmt_lod", "gmt_hash", "gmt_lod_in",
-                              "gmt_origin", "gmt_pivot"):
+                              "gmt_origin", "gmt_pivot", "gmt_bones"):
                         if k in src_ob:
                             ob[k] = src_ob[k]
                     ob.location = src_ob.location
@@ -662,6 +703,11 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                 for k, v in inst.props.items():
                     ob["scn_" + k] = v
                 ob["scn_instance"] = inst.name
+                sp = anim_spans.get(inst.name.lower())
+                if sp is not None:
+                    al = rf2_scn.anim_lines(scn_text, sp)
+                    if al:
+                        ob["scn_anims"] = "\n".join(al)
                 imported_names.append(inst.name)
                 objs.append(ob)
             except (gmt_format.GMTError, OSError, ValueError) as ex:

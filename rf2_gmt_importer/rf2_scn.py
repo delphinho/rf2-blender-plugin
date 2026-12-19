@@ -87,10 +87,28 @@ def _line_end_incl(text, pos):
     return len(text) if e < 0 else e + 1
 
 
-def make_instance_block(name, props, newline="\r\n", indent="\t"):
-    """props: ordered list of (key, value); MeshFile first, rest on the same line like rF2 exporters."""
+ANIM_KEYS = ("animfile", "autostart", "playbackrate")
+
+
+def anim_lines(text, inst):
+    """An instance can have several AnimFile= entries, each with its own AutoStart/PlaybackRate on
+    the same line. Returns them as text lines ("AnimFile=X AutoStart=(0) ...")."""
+    lines = []
+    for key, val, a, b in inst.entries:
+        kl = key.lower()
+        if kl == "animfile":
+            lines.append(["%s=%s" % (key, val), a])
+        elif kl in ANIM_KEYS and lines and "\n" not in text[lines[-1][1]:a]:
+            lines[-1][0] += " %s=%s" % (key, val)
+    return [l for l, _ in lines]
+
+
+def make_instance_block(name, props, newline="\r\n", indent="\t", extra_lines=()):
+    """props: ordered list of (key, value); MeshFile first, rest on the same line like rF2 exporters.
+    extra_lines: further complete lines (e.g. AnimFile entries)."""
     line = " ".join("%s=%s" % (k, v) for k, v in props)
-    return "Instance=%s%s{%s%s%s %s}%s" % (name, newline, newline, indent, line, newline, newline)
+    extra = "".join("%s%s%s" % (indent, l, newline) for l in extra_lines)
+    return "Instance=%s%s{%s%s%s %s%s}%s" % (name, newline, newline, indent, line, newline, extra, newline)
 
 
 def patch_scn(text, changes=None, new_blocks=None, remove=None, renames=None):

@@ -159,6 +159,34 @@ def _orthonormal(a, nrm):
     return a / l[:, None]
 
 
+def _vertex_skin(ob, me):
+    """(nverts,8) skin bytes from the bone vertex groups (global bone ids, up to 4 influences)."""
+    names = G.bone_names(base64.b64decode(ob["gmt_bones"]))
+    lut = {}
+    for vg in ob.vertex_groups:
+        if vg.name in names:
+            lut[vg.index] = names.index(vg.name)
+    nv = len(me.vertices)
+    K = 8
+    idx = np.zeros((nv, K), np.int64)
+    wt = np.zeros((nv, K))
+    for v in me.vertices:
+        gs = sorted(((g.weight, lut[g.group]) for g in v.groups if g.group in lut and g.weight > 0),
+                    reverse=True)[:K]
+        for k, (wv, bi) in enumerate(gs):
+            idx[v.index, k], wt[v.index, k] = bi, wv
+    return G.weights_to_skin(idx, wt)
+
+
+def bone_transform(ob, relative=False):
+    """The object's transform in GMT space, row-vector convention, for moving the bind pose."""
+    mw = np.array(ob.matrix_world, dtype=np.float64)
+    if relative:
+        mw[:3, 3] = 0.0
+    S = np.eye(4)[[0, 2, 1, 3]]                        # Blender <-> GMT axis swap
+    return (S @ mw @ S).T
+
+
 def is_relative(ob):
     """Moveable objects (and any GMT that came with an origin/pivot) keep their vertices relative to
     the object position, which goes into the GMT header."""
@@ -184,6 +212,7 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         w = _world_arrays(ob, me, relative)
         if w["flip"]:
             tl = tl[:, [0, 2, 1]]
+        skin = _vertex_skin(ob, me) if ob.get("gmt_bones") else None
         cols = _vertex_colors(me)
         nuv = max(1, len(w["uvs"]))
     finally:
@@ -198,6 +227,8 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         V = np.zeros(n, G.VERTEX_DTYPE)
         V["pos"] = _to_gmt(w["co"][w["loop_vi"][L]]).astype(np.float32)
         V["nrm"] = _to_gmt(w["cn"][L]).astype(np.float32)
+        if skin is not None:
+            V["unk"][:, 1:3] = skin[w["loop_vi"][L]].view("<u4").reshape(-1, 2)
         if cols is not None:
             c = np.clip(np.round(cols[L] * 255.0), 0, 255).astype(np.uint8)
             V["col"] = c[:, [2, 1, 0, 3]]       # RGBA -> BGRA
@@ -248,7 +279,18 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         remap[order] = np.arange(len(order))
         corner_to_vert = remap[inverse.ravel()]
         verts = V[first[order]].copy()
-        verts["unk"] = 0
+        verts["unk"][:, 0] = 0
+        palette = None
+        if skin is not None:
+            # bone indices in the vertex are section-local: index into this section's palette
+            sb = verts["unk"][:, 1:3].copy().view(np.uint8).reshape(-1, 8)
+            used = np.arange(4)[None, :] < sb[:, 7:8]
+            palette = np.unique(sb[:, :4][used]) if used.any() else np.zeros(1, np.uint8)
+            lut = np.zeros(256, np.uint8)
+            lut[palette] = np.arange(len(palette))
+            sb[:, :4] = np.where(used, lut[sb[:, :4]], 0)
+            verts["unk"][:, 1:3] = sb.view("<u4").reshape(-1, 2)
+            palette = palette.astype(np.uint8).tobytes()
         idx = corner_to_vert.reshape(-1, 3)
         # drop degenerate triangles (same vertex twice)
         good = (idx[:, 0] != idx[:, 1]) & (idx[:, 1] != idx[:, 2]) & (idx[:, 0] != idx[:, 2])
@@ -263,7 +305,7 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         nrm = verts["nrm"].astype(np.float64)
         verts["tan"] = _orthonormal(tacc, nrm).astype(np.float32)
         verts["bin"] = _orthonormal(bacc, nrm).astype(np.float32)
-        sections.append(G.GMTWriteSection(verts, idx, len(slots)))
+        sections.append(G.GMTWriteSection(verts, idx, len(slots), palette))
         slots.append(slot)
     if not sections:
         raise G.GMTError("object has no valid triangles")
@@ -349,8 +391,11 @@ def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
         loc = (float(t.x), float(t.z), float(t.y))             # Blender -> GMT space
         origin = tuple(float(c) for c in ob.get("gmt_origin", (0.0, 0.0, 0.0)))
         pivot = tuple(loc[i] - origin[i] for i in range(3))
+    bones = b""
+    if ob.get("gmt_bones"):
+        bones = G.transform_bone_table(base64.b64decode(ob["gmt_bones"]), bone_transform(ob, relative))
     data = G.write_gmt_bytes(name, sections, blocks, lod, float(ob.get("gmt_lod_in", 0.0) or 0.0),
-                             pivot, origin)
+                             pivot, origin, bone_table=bones)
     with open(path, "wb") as fh:
         fh.write(data)
     return sum(len(s.vertices) for s in sections), sum(len(s.indices) for s in sections)
@@ -364,13 +409,20 @@ def rf2_safe_name(name):
     return _SAFE.sub("_", name).strip("_") or "object"
 
 
-def _scn_snippet(name, fn, props):
-    return rf2_scn.make_instance_block(name, [("MeshFile", fn)] + props, newline="\n")
+def _anim_lines(ob):
+    return [l for l in str(ob.get("scn_anims", "")).split("\n") if l.strip()]
+
+
+def _scn_snippet(name, fn, props, ob=None):
+    return rf2_scn.make_instance_block(name, [("MeshFile", fn)] + props, newline="\n",
+                                       extra_lines=_anim_lines(ob) if ob is not None else ())
 
 
 def _new_instance_props(ob):
+    anims = "scn_anims" in ob
     props = [(k[4:], str(ob[k])) for k in ob.keys()
-             if k.startswith("scn_") and k not in ("scn_instance",) and k[4:].lower() != "meshfile"]
+             if k.startswith("scn_") and k not in ("scn_instance", "scn_anims") and k[4:].lower() != "meshfile"
+             and not (anims and k[4:].lower() in rf2_scn.ANIM_KEYS)]
     if not props:
         props = [("CollTarget", "True"), ("HATTarget", "False")]
     return props
@@ -413,9 +465,12 @@ def make_plans(objects, apply_renames=True, rename_gmt=True):
         owner = owner_of.get(id(p))
         if owner is not None and owner is not p:
             p.is_new = True
-            if ob.data is owner.ob.data:
+            # a linked copy (Alt+D) can reuse the GMT only where it stands: GMT vertices are in
+            # world space (moveable objects keep theirs relative and store the position)
+            same_place = np.allclose(np.array(ob.matrix_world), np.array(owner.ob.matrix_world), atol=1e-6)
+            if ob.data is owner.ob.data and (same_place or is_relative(ob)):
                 p.share_with = owner
-        elif owner is None:
+        elif owner is None or not ob.get("scn_instance"):
             p.is_new = True
         if not p.is_new:
             p.orig_instance = ob.get("scn_instance") or None
@@ -490,7 +545,7 @@ def build_scn(scene, plans_all, plans_scope, remove_deleted=False):
             continue
         kv = {}
         for k in p.ob.keys():
-            if not k.startswith("scn_") or k == "scn_instance":
+            if not k.startswith("scn_") or k in ("scn_instance", "scn_anims"):
                 continue
             key = k[4:]
             if key.lower() == "meshfile":
@@ -509,7 +564,8 @@ def build_scn(scene, plans_all, plans_scope, remove_deleted=False):
     for p in plans_scope:
         if p.is_new:
             blocks.append(rf2_scn.make_instance_block(p.instance, [("MeshFile", p.gmt_file)] +
-                                                      _new_instance_props(p.ob)))
+                                                      _new_instance_props(p.ob),
+                                                      extra_lines=_anim_lines(p.ob)))
     remove = set()
     if remove_deleted:
         kept = {p.orig_instance.lower() for p in plans_all if p.orig_instance}
@@ -732,7 +788,7 @@ class EXPORT_OT_rf2_gmt(Operator):
                     failed.append("SCN: %s" % ex)
         elif self.export_gmt:
             # no SCN in this scene: offer Instance entries for new objects as a text block
-            snippets = [_scn_snippet(p.instance, p.gmt_file, _new_instance_props(p.ob))
+            snippets = [_scn_snippet(p.instance, p.gmt_file, _new_instance_props(p.ob), p.ob)
                         for p in plans_scope if p.is_new]
             if snippets:
                 txt = bpy.data.texts.get("rf2_scn_additions") or bpy.data.texts.new("rf2_scn_additions")
@@ -838,7 +894,16 @@ class OBJECT_PT_rf2_instance(bpy.types.Panel):
         else:
             col.label(text="New instance: %s" % rf2_safe_name(ob.name), icon="ADD")
         col.label(text="GMT: %s" % (ob.get("gmt_file") or rf2_safe_name(ob.name) + ".gmt"), icon="FILE")
-        keys = sorted(k for k in ob.keys() if k.startswith("scn_") and k != "scn_instance")
+        if ob.get("gmt_bones"):
+            col.label(text="Animated mesh: %d bones (bind pose moves with the object)" %
+                      (len(ob.vertex_groups)), icon="ARMATURE_DATA")
+        anims = _anim_lines(ob)
+        keys = sorted(k for k in ob.keys() if k.startswith("scn_") and k not in ("scn_instance", "scn_anims")
+                      and not (anims and k[4:].lower() in rf2_scn.ANIM_KEYS))
+        if anims:
+            ab = l.box()
+            for a in anims:
+                ab.label(text=a, icon="ACTION")
         box = l.box()
         if not keys:
             box.label(text="No SCN properties (new objects get CollTarget=True HATTarget=False)")

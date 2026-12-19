@@ -32,18 +32,18 @@ SHADERS = {
         Slot("aoSpecularMap", "AO / Specular", "AOSPECMAP", "AOSPECUV", "aoSpec", 2, False, "_DEFTEX_AOS_BC5", suffixes=("aos",)),
         Slot("metalRoughMap", "Metal / Rough", "METALLICROUGHNESSMAP", "METALROUGHUV", "MetalRough", 3, suffixes=("mr",)),
         Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 4, suffixes=("nm",)),
-        Slot("altAoSpecularMap", "Alt AO / Specular", "AOSPECALTMAP", "AOSPECALTUV", "", 5, False, "_DEFTEX_AOS_BC5", suffixes=("aos",), verified=False),
-        Slot("emissiveMap", "Emissive / Retro", "EMISSIVEMAP", "EMISSIVEUV", "", 6, True, "_DEFTEX_WHITE_BC7", suffixes=("em", "ema"), verified=False),
+        Slot("emissiveMap", "Emissive / Retro", "EMISSIVEMAP", "EMISSIVEUV", "Emissive", 5, True, "_DEFTEX_WHITE_BC7", suffixes=("em", "ema")),
+        Slot("altAoSpecularMap", "Alt AO / Specular", "AOSPECALTMAP", "AOSPECALTUV", "", 6, False, "_DEFTEX_AOS_BC5", suffixes=("aos",), verified=False),
     ),
     "L2IBLSTANDARDBLEND": (
         Slot("albedoMap", "Albedo", "ALBEDOMAP", "ALBEDOUV", "Albedo", 0, True, suffixes=("alb", "alba", "albr")),
         Slot("albedoAltMap", "Albedo Alt (function map)", "ALBEDOALTMAP", "ALBEDOALTUV", "AlbedoAlt", 1, suffixes=("ova", "ov", "mua")),
         Slot("aoSpecularMap", "AO / Specular", "AOSPECMAP", "AOSPECUV", "aoSpec", 2, suffixes=("aos",)),
-        Slot("metalRoughMap", "Metal / Rough", "METALLICROUGHNESSMAP", "METALROUGHUV", "MetalRough", 3, suffixes=("mr",), verified=False),
-        Slot("metalRoughAltMap", "Metal / Rough Alt", "METALLICROUGHNESSALTMAP", "METALROUGHALTUV", "MetalRoughAlt", 4, suffixes=("mr",), verified=False),
+        Slot("metalRoughMap", "Metal / Rough", "METALLICROUGHNESSMAP", "METALROUGHUV", "MetalRough", 3, suffixes=("mr",)),
+        Slot("metalRoughAltMap", "Metal / Rough Alt", "METALLICROUGHNESSALTMAP", "METALROUGHALTUV", "MetalRoughAlt", 4, suffixes=("mr",)),
         Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 5, suffixes=("nm",)),
         Slot("normalAltMap", "Normal Alt", "NORMALALTMAP", "NORMALALTUV", "NormalAlt", 6, suffixes=("nm",)),
-        Slot("emissiveMap", "Emissive / Retro", "EMISSIVEMAP", "EMISSIVEUV", "", 7, True, suffixes=("em", "ema"), verified=False),
+        Slot("emissiveMap", "Emissive / Retro", "EMISSIVEMAP", "EMISSIVEUV", "Emissive", 7, True, suffixes=("em", "ema")),
         Slot("altAoSpecularMap", "Alt AO / Specular", "AOSPECALTMAP", "AOSPECALTUV", "", 8, suffixes=("aos",), verified=False),
         Slot("detailMap", "Detail", "DETAILMAP", "DETAILUV", "", 9, suffixes=("dc", "dca"), verified=False),
     ),
@@ -59,6 +59,8 @@ SHADERS = {
         Slot("decalMap", "Decal", "DECALMAP", "DECALUV", "Decal", -1, True, verified=False),
         Slot("normalAltMap", "Normal Alt", "NORMALALTMAP", "NORMALALTUV", "NormalAlt", -1, suffixes=("nm",), verified=False),
         Slot("raindropTexture", "Raindrop (engine)", runtime="RAINDROPMAP_STATIC"),
+        Slot("planarMapper", "Planar mapper (engine)", runtime="PLANARMAPPER"),
+        Slot("sBlurredRefTexture", "Blurred reflection (engine)", runtime="BLURREDREF"),
     ),
     "L2IBLCURB": (
         Slot("albedoMap", "Albedo + Rough", "ALBEDOROUGHMAP", "ALBEDOROUGHUV", "Albedo", 0, True, suffixes=("albr", "alb")),
@@ -70,6 +72,8 @@ SHADERS = {
         Slot("normalMap", "Normal", "NORMALMAP", "NORMALUV", "Normal", 6, suffixes=("nm",)),
         Slot("blendWetMaskMap", "Blend / Wet Mask", "BLENDWETMASK", "BLENDWETUV", "BlendWet", -1, suffixes=("bwm", "owm")),
         Slot("raindropTexture", "Raindrop (engine)", runtime="RAINDROPMAP_STATIC"),
+        Slot("planarMapper", "Planar mapper (engine)", runtime="PLANARMAPPER"),
+        Slot("sBlurredRefTexture", "Blurred reflection (engine)", runtime="BLURREDREF"),
     ),
     "L2IBLTERRAIN": (
         Slot("albedoRoughAMap", "Albedo + Rough A", "", "ALBEDOAUV", "AlbedoA", 0, True, suffixes=("albr", "alba")),
@@ -83,6 +87,23 @@ SHADERS = {
         Slot("splatterOverlayMap", "Splatter Overlay", "SPLATTEROVERLAYMAP", "SPLATTEROVERLAYUV", "", 8, suffixes=("ova",), verified=False),
         Slot("albedoRoughDMap", "Albedo + Rough D", "", "ALBEDODUV", "AlbedoD", 9, True, suffixes=("albr", "alba")),
         Slot("emissiveMap", "Emissive", "EMISSIVEMAP", "EMISSIVEUV", "", -1, True, verified=False),
+    ),
+    # older shaders: no map flags and no ":<chan>" placeholders
+    "L2DIFFUSET0": (Slot("sTex0", "Diffuse", srgb=True, suffixes=("alb", "d")),),
+    "L2DASHBOARD": (Slot("sTex0", "Texture", srgb=True),),
+    "L2HIGHLUMSUN": (Slot("sTex0", "Glow texture", srgb=True),),
+    "L2TRACKSIDELIVETVMONITOR": (Slot("sTex0", "Screen texture", srgb=True),),
+    "L2DIGITALFLAGEMISSIVE": (
+        Slot("sTex0", "Texture", srgb=True),
+        Slot("sTex1", "Texture 2", srgb=True),
+    ),
+    "L2MULTIGRASS": (
+        Slot("sCleanGrass", "Clean grass", srgb=True),
+        Slot("sRoughGrass", "Rough grass", srgb=True),
+        Slot("sDirt", "Dirt", srgb=True),
+        Slot("sGrassNormal", "Grass normal"),
+        Slot("sDirtNormal", "Dirt normal"),
+        Slot("sMultiPattern", "Multi pattern"),
     ),
 }
 
@@ -117,16 +138,21 @@ def texture_in_use(entry):
             and bool(entry.get("Texture")) and not is_default_texture(entry.get("Texture")))
 
 
-def update_map_flags(d):
-    """Switch every map flag on/off according to whether its slot has a texture.
-    Only flags that already exist in the JSON are touched. Returns the changed flags."""
+def update_map_flags(d, keys=None):
+    """Switch map flags on/off according to whether the slot has a texture. keys: only these slots
+    (the ones just edited) - real files often keep a flag on for an engine default texture, so
+    untouched slots are left alone. Only flags that already exist in the JSON are touched.
+    Returns the changed flags."""
     sh = d.get("shader", "")
     pf = d.get("preprocessorFlags")
     if not isinstance(pf, dict):
         return {}
     used = {str(t.get("Name", "")).lower() for t in d.get("textures", []) if texture_in_use(t)}
+    only = None if keys is None else {str(k).lower() for k in keys}
     changed = {}
     for s in slots(sh):
+        if only is not None and s.key.lower() not in only:
+            continue
         if s.map_flag and s.map_flag in pf:
             want = "@Null" if s.key.lower() in used else "@Undef"
             if s.key.lower() == next((x.key.lower() for x in slots(sh) if x.chan == 0), "") and want == "@Undef":
@@ -135,9 +161,9 @@ def update_map_flags(d):
                 pf[s.map_flag] = want
                 changed[s.map_flag] = want
     if sh == "L2IBLTERRAIN":
-        for flag, keys in TERRAIN_COUNTS.items():
-            if flag in pf:
-                filled = [i + 1 for i, k in enumerate(keys) if k.lower() in used]
+        for flag, tkeys in TERRAIN_COUNTS.items():
+            if flag in pf and (only is None or only & {k.lower() for k in tkeys}):
+                filled = [i + 1 for i, k in enumerate(tkeys) if k.lower() in used]
                 want = str(max(filled) if filled else 1)
                 if pf[flag] != want:
                     pf[flag] = want
@@ -179,17 +205,17 @@ def add_texture(d, key, texture=""):
             t["Texture"], t["inactive"], t["hasDefault"] = texture, False, True
             if t.get("Flags") is None:
                 t["Flags"] = list(TEX_FLAGS_FULL)
-            update_map_flags(d)
+            update_map_flags(d, [key])
             return t
     if s is not None and s.chan >= 0:
         for i, t in enumerate(texs):
             if t.get("Name") == ":%d" % s.chan:
                 texs[i] = new_entry(sh, key, texture, like)
-                update_map_flags(d)
+                update_map_flags(d, [key])
                 return texs[i]
     e = new_entry(sh, key, texture, like)
     texs.append(e)
-    update_map_flags(d)
+    update_map_flags(d, [key])
     return e
 
 
@@ -204,7 +230,7 @@ def remove_texture(d, index):
         texs[index] = stub_entry(s.chan, s.srgb)
     else:
         del texs[index]
-    update_map_flags(d)
+    update_map_flags(d, [t.get("Name", "")])
 
 
 def autofill(shader, filenames, taken=()):

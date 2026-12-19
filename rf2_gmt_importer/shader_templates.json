@@ -1,4 +1,817 @@
 {
+ "L2DASHBOARD": {
+  "dstBlend": "CUBEAB_INVSRCALPHA",
+  "flags": [
+   "CUBEMAT_ALPHACHANNEL",
+   "CUBEMAT_SPECULAR",
+   "CUBEMAT_TWOSIDED",
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 0,
+    "cubeMapFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "specPower": 5,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbParameters": {
+    "BaseRoughness": 0.5,
+    "EmissiveDayIntensity": 100,
+    "EmissiveNightIntensity": 35
+   }
+  },
+  "preprocessorFlags": {
+   "DECALMAP": "@Undef"
+  },
+  "refName": "",
+  "shader": "L2DASHBOARD",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_SRCALPHA",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 2,
+    "Method": "CUBETAM_CYCLE",
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "sTex0",
+    "Rate": 10,
+    "Sequence": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     1
+    ],
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "SkipFrame0": false,
+    "StageType": "CUBETST_SRGB",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
+ },
+ "L2DIFFUSET0": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 0,
+    "cubeMapFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "specPower": 5,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbParameters": {}
+  },
+  "preprocessorFlags": {
+   "NOALBEDOCORRECT": "@Undef"
+  },
+  "refName": "",
+  "shader": "L2DIFFUSET0",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "sTex0",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
+ },
+ "L2DIGITALFLAGEMISSIVE": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 0,
+    "cubeMapFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "specPower": 5,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbIntensity": {
+    "EmissiveLightIntensity": 1.0,
+    "PeriodSeconds": 0.5
+   },
+   "cbParameters": {}
+  },
+  "preprocessorFlags": {
+   "NOALBEDOCORRECT": "@Undef"
+  },
+  "refName": "",
+  "shader": "L2DIGITALFLAGEMISSIVE",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 13,
+    "Method": "CUBETAM_MANUAL",
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "sTex0",
+    "Rate": 1,
+    "Sequence": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     0
+    ],
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "SkipFrame0": false,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "sTex1",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
+ },
+ "L2HIGHLUMSUN": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "blendPercent": 0,
+    "bumpScale": 0,
+    "cubeMapFresnel": {
+     "Exp": 5,
+     "Max": 0.9,
+     "Min": 0.1
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 5,
+     "Max": 0.9,
+     "Min": 0.1
+    },
+    "specPower": 1,
+    "specularColour": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "preprocessorFlags": null,
+  "refName": "",
+  "shader": "L2HIGHLUMSUN",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "sTex0",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
+ },
+ "L2IBLCURB": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_SPECULAR",
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 1,
+    "cubeMapFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "specPower": 1,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbParameters": {
+    "Albedo_Blend": {
+     "Default": 0.5,
+     "Groove": 0.5,
+     "Marbles": 0.5,
+     "MixBias": 0.5
+    },
+    "BaseMat": {
+     "AO": 1,
+     "Roughness": 0.5,
+     "Spec": 0.5
+    },
+    "Dust": {
+     "AO": 1,
+     "Albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "MarbleScale": 0.5,
+     "OverallScale": 0.5,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "Groove": {
+     "AO": 1,
+     "Albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "Marbles": {
+     "AO": 1,
+     "Albedo": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.5,
+     "Specular": 0.5
+    },
+    "Material_Adjust": {
+     "AlbedoTint": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "IOR": 1.0,
+     "NormalIntensity": 1,
+     "NormalShadowInfluence": 0.5,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "UV_Scale": {
+     "Albedo": [
+      1,
+      1
+     ],
+     "AlbedoAlt": [
+      1,
+      1
+     ],
+     "BlendWet": [
+      1,
+      1
+     ],
+     "Groove": [
+      1,
+      1
+     ],
+     "MarbleDust": [
+      1,
+      1
+     ],
+     "Normal": [
+      1,
+      1
+     ],
+     "RoadDetails": [
+      1,
+      1
+     ],
+     "aoSpec": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "preprocessorFlags": {
+   "ALBEDOALTMAP": "@Null",
+   "ALBEDOALTUV": "UV_A",
+   "ALBEDOROUGHMAP": "@Null",
+   "ALBEDOROUGHUV": "UV_A",
+   "AOSPECMAP": "@Null",
+   "AOSPECUV": "UV_A",
+   "BLENDWETMASK": "@Null",
+   "BLENDWETUV": "UV_A",
+   "DUSTEFFECTS": "@Null",
+   "GROOVEMASK": "@Null",
+   "GROOVEUV": "UV_C",
+   "MARBLEDUSTMASK": "@Null",
+   "MARBLEDUSTMASKUV": "WorldPlanar",
+   "NORMALALTMAP": "@Undef",
+   "NORMALALTUV": "UV_A",
+   "NORMALMAP": "@Null",
+   "NORMALUV": "UV_A",
+   "OVERLAYMAP": "@Null",
+   "OVERLAYUV": "WorldPlanar",
+   "PUDDLESPLASH": "@Null",
+   "RECEIVESHADOWS": "@Null",
+   "ROADDETAILSFROMUV": "@Undef",
+   "ROADDETAILSMAP": "@Null",
+   "ROADDETAILSUV": "UV_D",
+   "ROUGHNESSALBEDOALPHA": "@Null",
+   "RRGROOVE": "@Null",
+   "RRMARBLES": "@Null",
+   "USEOVERLAYMASK": "@Null",
+   "WETEFFECTS": "@Null"
+  },
+  "refName": "",
+  "shader": "L2IBLCURB",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "albedoMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "marbleDustMaskMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 1,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "grooveMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 2,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "roadDetailsMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 3,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "albedoAltMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 4,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "aoSpecularMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 5,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "normalMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 6,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 0,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "raindropTexture",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_RAINDROPMAP_STATIC",
+    "TexChannel": 7,
+    "Texture": "RAINDROPMAP_STATIC",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "blendWetMaskMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "planarMapper",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "sBlurredRefTexture",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
+ },
  "L2IBLROAD": {
   "dstBlend": "CUBEAB_ZERO",
   "flags": [
@@ -166,6 +979,7 @@
    "OVERLAYRDTMASK": "@Null",
    "OVERLAYUV": "WorldPlanar",
    "PUDDLESPLASH": "@Null",
+   "ROADDETAILSFROMUV": "@Undef",
    "ROADDETAILSMAP": "@Null",
    "ROADDETAILSUV": "UV_B",
    "ROUGHNESSALBEDOALPHA": "@Null",
@@ -345,6 +1159,524 @@
     "ShadowMipBias": 0,
     "StageType": "CUBETST_LINEAR",
     "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "sBlurredRefTexture",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "planarMapper",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DEFAULT",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "inactive": false,
+    "runtime": true
+   }
+  ]
+ },
+ "L2IBLSTANDARD": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 1,
+    "cubeMapFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "specPower": 1,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbParameters": {
+    "Base_Material": {
+     "AO": 1,
+     "Metallic": 0,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "Emissive": {
+     "Colour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Scalar": 1
+    },
+    "Material_Adjust": {
+     "AlbedoTint": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "FarLight": 1,
+     "Metallic": 0.5,
+     "NormalIntensity": 1,
+     "NormalShadowInfluence": 0.5,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "RetroReflector": {
+     "Colour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Scalar": 1
+    },
+    "Translucency": {
+     "Power": 2,
+     "Scale": 1
+    },
+    "UV_Animate": null,
+    "UV_Scale": {
+     "Albedo": [
+      1,
+      1
+     ],
+     "Emissive": [
+      1,
+      1
+     ],
+     "MetalRough": [
+      1,
+      1
+     ],
+     "Normal": [
+      1,
+      1
+     ],
+     "aoSpec": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "preprocessorFlags": {
+   "ALBEDOMAP": "@Null",
+   "ALBEDOUV": "UV_A",
+   "ALBEDOUVANIMATE": "@Undef",
+   "AOSPECALTMAP": "@Undef",
+   "AOSPECALTUV": "UV_A",
+   "AOSPECALTUVANIMATE": "@Undef",
+   "AOSPECMAP": "@Undef",
+   "AOSPECUV": "UV_C",
+   "AOSPECUVANIMATE": "@Undef",
+   "BILLBOARD": "@Undef",
+   "DETAILALBEDO": "@Null",
+   "DETAILALBEDOBLEND": "@Undef",
+   "DETAILAO": "@Undef",
+   "DETAILMAP": "@Undef",
+   "DETAILMETALLIC": "@Undef",
+   "DETAILNORMAL": "@Undef",
+   "DETAILROUGHNESS": "@Undef",
+   "DETAILSPEC": "@Undef",
+   "DETAILUV": "UV_B",
+   "DETAILUVANIMATE": "@Undef",
+   "EMISSIVEMAP": "@Undef",
+   "EMISSIVEMODE": "@Undef",
+   "EMISSIVEUV": "UV_C",
+   "EMISSIVEUVANIMATE": "@Undef",
+   "METALLICROUGHNESSMAP": "@Undef",
+   "METALROUGHUV": "UV_A",
+   "METALROUGHUVANIMATE": "@Undef",
+   "NORMALMAP": "@Undef",
+   "NORMALUV": "UV_A",
+   "NORMALUVANIMATE": "@Undef",
+   "RECEIVESHADOWS": "@Undef",
+   "RETROREFLECTOR": "@Undef",
+   "ROUGHNESSALBEDOALPHA": "@Undef",
+   "TRANSLUCENCY": "@Undef",
+   "TRANSLUCENCYALBEDO": "@Undef",
+   "VERTEXALPHA": "@Undef",
+   "VERTEXCOLOR": "@Undef"
+  },
+  "refName": "",
+  "shader": "L2IBLSTANDARD",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "albedoMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_SRGB",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   }
+  ]
+ },
+ "L2IBLSTANDARDBLEND": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_SPECULAR",
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 1,
+    "cubeMapFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "specPower": 1,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbParameters": {
+    "Base_Material": {
+     "Metallic": 0
+    },
+    "Emissive": {
+     "Colour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "OmniScalar": 1,
+     "Scalar": 1,
+     "SpotlightScalar": 1
+    },
+    "Material_Adjust": {
+     "AlbedoTint": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "FarLight": 1,
+     "Metallic": 0.5,
+     "NormalIntensity": 1,
+     "NormalShadowInfluence": 0.5,
+     "Roughness": 0.5,
+     "Specular": 1
+    },
+    "RetroReflector": {
+     "Colour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "Scalar": 1
+    },
+    "UV_Animate": null,
+    "UV_Scale": {
+     "Albedo": [
+      1,
+      1
+     ],
+     "AlbedoAlt": [
+      1,
+      1
+     ],
+     "Emissive": [
+      1,
+      1
+     ],
+     "MetalRough": [
+      1,
+      1
+     ],
+     "MetalRoughAlt": [
+      1,
+      1
+     ],
+     "Normal": [
+      1,
+      1
+     ],
+     "NormalAlt": [
+      1,
+      1
+     ],
+     "aoSpec": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "preprocessorFlags": {
+   "ALBEDOALTMAP": "@Null",
+   "ALBEDOALTUV": "WorldPlanar",
+   "ALBEDOALTUVANIMATE": "@Undef",
+   "ALBEDOFUNCTION": "Overlay",
+   "ALBEDOMAP": "@Null",
+   "ALBEDOUV": "UV_B",
+   "ALBEDOUVANIMATE": "@Undef",
+   "AOSPECALTMAP": "@Undef",
+   "AOSPECALTUV": "UV_A",
+   "AOSPECALTUVANIMATE": "@Undef",
+   "AOSPECMAP": "@Null",
+   "AOSPECUV": "WorldPlanar",
+   "AOSPECUVANIMATE": "@Undef",
+   "BLENDMASK": "@Undef",
+   "DETAILALBEDO": "@Null",
+   "DETAILALBEDOALT": "@Undef",
+   "DETAILALBEDOBLEND": "@Undef",
+   "DETAILAO": "@Undef",
+   "DETAILMAP": "@Undef",
+   "DETAILMETALLIC": "@Undef",
+   "DETAILMETALLICALT": "@Undef",
+   "DETAILNORMAL": "@Undef",
+   "DETAILNORMALALT": "@Undef",
+   "DETAILROUGHNESS": "@Undef",
+   "DETAILROUGHNESSALT": "@Undef",
+   "DETAILSPEC": "@Undef",
+   "DETAILUV": "UV_B",
+   "DETAILUVANIMATE": "@Undef",
+   "EMISSIVEMAP": "@Undef",
+   "EMISSIVEMODE": "@Undef",
+   "EMISSIVEUV": "UV_C",
+   "EMISSIVEUVANIMATE": "@Undef",
+   "METALLICFUNCTION": "@Undef",
+   "METALLICROUGHNESSALTMAP": "@Undef",
+   "METALLICROUGHNESSMAP": "@Undef",
+   "METALROUGHALTUV": "UV_A",
+   "METALROUGHALTUVANIMATE": "@Undef",
+   "METALROUGHUV": "UV_A",
+   "METALROUGHUVANIMATE": "@Undef",
+   "NORMALALTMAP": "@Null",
+   "NORMALALTUV": "WorldPlanar",
+   "NORMALALTUVANIMATE": "@Undef",
+   "NORMALFUNCTION": "Overlay",
+   "NORMALMAP": "@Null",
+   "NORMALUV": "UV_B",
+   "NORMALUVANIMATE": "@Undef",
+   "RECEIVESHADOWS": "@Undef",
+   "RETROREFLECTOR": "@Undef",
+   "ROUGHNESSALBEDOALTALPHA": "@Null",
+   "ROUGHNESSALBEDOLPHA": "@Null",
+   "ROUGHNESSFUNCTION": "Overlay",
+   "VERTEXALPHA": "@Undef",
+   "VERTEXCOLOR": "@Undef"
+  },
+  "refName": "",
+  "shader": "L2IBLSTANDARDBLEND",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "albedoAltMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_LINEAR",
+    "TexChannel": 1,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "albedoMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_SRGB",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "aoSpecularMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_LINEAR",
+    "TexChannel": 2,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "normalAltMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_LINEAR",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": true,
+    "inactive": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "normalMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_LINEAR",
+    "TexChannel": 5,
     "Texture": "",
     "hasDefault": true,
     "inactive": false,
@@ -715,417 +2047,10 @@
    }
   ]
  },
- "L2IBLSTANDARD": {
+ "L2MULTIGRASS": {
   "dstBlend": "CUBEAB_ZERO",
   "flags": [
-   "CUBEMAT_AMBIENTMAT",
-   "CUBEMAT_DIFFUSEMAT",
-   "CUBEMAT_SPECLARDIR",
-   "CUBEMAT_EMISSIVMAT",
-   "CUBEMAT_EMISSIVDIR"
-  ],
-  "name": "",
-  "parameters": {
-   "StandardInfo": {
-    "ambientColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "blendPercent": 0,
-    "bumpScale": 1,
-    "cubeMapFresnel": {
-     "Exp": 4,
-     "Max": 1,
-     "Min": 0
-    },
-    "diffuseColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "emissiveColour": [
-     0,
-     0,
-     0,
-     1
-    ],
-    "refEnhance": 0,
-    "specFresnel": {
-     "Exp": 4,
-     "Max": 1,
-     "Min": 0
-    },
-    "specPower": 1,
-    "specularColour": [
-     1,
-     1,
-     1,
-     1
-    ]
-   },
-   "cbParameters": {
-    "Base_Material": {
-     "AO": 1,
-     "Metallic": 0,
-     "Roughness": 0.5,
-     "Specular": 1
-    },
-    "Material_Adjust": {
-     "AlbedoTint": [
-      1,
-      1,
-      1,
-      1
-     ],
-     "FarLight": 1,
-     "Metallic": 0.5,
-     "NormalIntensity": 1,
-     "NormalShadowInfluence": 0.5,
-     "Roughness": 0.5,
-     "Specular": 1
-    },
-    "UV_Animate": null,
-    "UV_Scale": {
-     "Albedo": [
-      1,
-      1
-     ]
-    }
-   }
-  },
-  "preprocessorFlags": {
-   "ALBEDOMAP": "@Null",
-   "ALBEDOUV": "UV_A",
-   "ALBEDOUVANIMATE": "@Undef",
-   "AOSPECALTMAP": "@Undef",
-   "AOSPECALTUV": "UV_A",
-   "AOSPECALTUVANIMATE": "@Undef",
-   "AOSPECMAP": "@Undef",
-   "AOSPECUV": "UV_C",
-   "AOSPECUVANIMATE": "@Undef",
-   "BILLBOARD": "@Undef",
-   "DETAILALBEDO": "@Null",
-   "DETAILALBEDOBLEND": "@Undef",
-   "DETAILAO": "@Undef",
-   "DETAILMAP": "@Undef",
-   "DETAILMETALLIC": "@Undef",
-   "DETAILNORMAL": "@Undef",
-   "DETAILROUGHNESS": "@Undef",
-   "DETAILSPEC": "@Undef",
-   "DETAILUV": "UV_B",
-   "DETAILUVANIMATE": "@Undef",
-   "EMISSIVEMAP": "@Undef",
-   "EMISSIVEMODE": "@Undef",
-   "EMISSIVEUV": "UV_C",
-   "EMISSIVEUVANIMATE": "@Undef",
-   "METALLICROUGHNESSMAP": "@Undef",
-   "METALROUGHUV": "UV_A",
-   "METALROUGHUVANIMATE": "@Undef",
-   "NORMALMAP": "@Undef",
-   "NORMALUV": "UV_A",
-   "NORMALUVANIMATE": "@Undef",
-   "RETROREFLECTOR": "@Undef",
-   "ROUGHNESSALBEDOALPHA": "@Undef",
-   "TRANSLUCENCY": "@Undef",
-   "TRANSLUCENCYALBEDO": "@Undef",
-   "VERTEXALPHA": "@Undef",
-   "VERTEXCOLOR": "@Undef"
-  },
-  "refName": "",
-  "shader": "L2IBLSTANDARD",
-  "sortOffset": 0,
-  "srcBlend": "CUBEAB_ONE",
-  "textures": [
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": 1,
-    "Name": "albedoMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_SRGB",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   }
-  ]
- },
- "L2IBLSTANDARDBLEND": {
-  "dstBlend": "CUBEAB_ZERO",
-  "flags": [
-   "CUBEMAT_SPECULAR",
-   "CUBEMAT_AMBIENTMAT",
-   "CUBEMAT_DIFFUSEMAT",
-   "CUBEMAT_SPECLARDIR",
-   "CUBEMAT_EMISSIVMAT",
-   "CUBEMAT_EMISSIVDIR"
-  ],
-  "name": "",
-  "parameters": {
-   "StandardInfo": {
-    "ambientColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "blendPercent": 0,
-    "bumpScale": 1,
-    "cubeMapFresnel": {
-     "Exp": 4,
-     "Max": 1,
-     "Min": 0
-    },
-    "diffuseColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "emissiveColour": [
-     0,
-     0,
-     0,
-     1
-    ],
-    "refEnhance": 0,
-    "specFresnel": {
-     "Exp": 4,
-     "Max": 1,
-     "Min": 0
-    },
-    "specPower": 1,
-    "specularColour": [
-     1,
-     1,
-     1,
-     1
-    ]
-   },
-   "cbParameters": {
-    "Base_Material": {
-     "Metallic": 0
-    },
-    "Material_Adjust": {
-     "AlbedoTint": [
-      1,
-      1,
-      1,
-      1
-     ],
-     "FarLight": 1,
-     "Metallic": 0.5,
-     "NormalIntensity": 1,
-     "NormalShadowInfluence": 0.5,
-     "Roughness": 0.5,
-     "Specular": 1
-    },
-    "UV_Animate": null,
-    "UV_Scale": {
-     "Albedo": [
-      1,
-      1
-     ],
-     "AlbedoAlt": [
-      1,
-      1
-     ],
-     "Normal": [
-      1,
-      1
-     ],
-     "NormalAlt": [
-      1,
-      1
-     ],
-     "aoSpec": [
-      1,
-      1
-     ]
-    }
-   }
-  },
-  "preprocessorFlags": {
-   "ALBEDOALTMAP": "@Null",
-   "ALBEDOALTUV": "WorldPlanar",
-   "ALBEDOALTUVANIMATE": "@Undef",
-   "ALBEDOFUNCTION": "Overlay",
-   "ALBEDOMAP": "@Null",
-   "ALBEDOUV": "UV_B",
-   "ALBEDOUVANIMATE": "@Undef",
-   "AOSPECALTMAP": "@Undef",
-   "AOSPECALTUV": "UV_A",
-   "AOSPECALTUVANIMATE": "@Undef",
-   "AOSPECMAP": "@Null",
-   "AOSPECUV": "WorldPlanar",
-   "AOSPECUVANIMATE": "@Undef",
-   "BLENDMASK": "@Undef",
-   "DETAILALBEDO": "@Null",
-   "DETAILALBEDOALT": "@Undef",
-   "DETAILALBEDOBLEND": "@Undef",
-   "DETAILAO": "@Undef",
-   "DETAILMAP": "@Undef",
-   "DETAILMETALLIC": "@Undef",
-   "DETAILMETALLICALT": "@Undef",
-   "DETAILNORMAL": "@Undef",
-   "DETAILNORMALALT": "@Undef",
-   "DETAILROUGHNESS": "@Undef",
-   "DETAILROUGHNESSALT": "@Undef",
-   "DETAILSPEC": "@Undef",
-   "DETAILUV": "UV_B",
-   "DETAILUVANIMATE": "@Undef",
-   "EMISSIVEMAP": "@Undef",
-   "EMISSIVEMODE": "@Undef",
-   "EMISSIVEUV": "UV_C",
-   "EMISSIVEUVANIMATE": "@Undef",
-   "METALLICFUNCTION": "@Undef",
-   "METALLICROUGHNESSALTMAP": "@Undef",
-   "METALLICROUGHNESSMAP": "@Undef",
-   "METALROUGHALTUV": "UV_A",
-   "METALROUGHALTUVANIMATE": "@Undef",
-   "METALROUGHUV": "UV_A",
-   "METALROUGHUVANIMATE": "@Undef",
-   "NORMALALTMAP": "@Null",
-   "NORMALALTUV": "WorldPlanar",
-   "NORMALALTUVANIMATE": "@Undef",
-   "NORMALFUNCTION": "Overlay",
-   "NORMALMAP": "@Null",
-   "NORMALUV": "UV_B",
-   "NORMALUVANIMATE": "@Undef",
-   "RETROREFLECTOR": "@Undef",
-   "ROUGHNESSALBEDOALTALPHA": "@Null",
-   "ROUGHNESSALBEDOLPHA": "@Null",
-   "ROUGHNESSFUNCTION": "Overlay",
-   "VERTEXALPHA": "@Undef",
-   "VERTEXCOLOR": "@Undef"
-  },
-  "refName": "",
-  "shader": "L2IBLSTANDARDBLEND",
-  "sortOffset": 0,
-  "srcBlend": "CUBEAB_ONE",
-  "textures": [
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL",
-     "CUBETF_NOZBUFFERREQUIRED"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "albedoAltMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_LINEAR",
-    "TexChannel": 1,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL",
-     "CUBETF_NOZBUFFERREQUIRED"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "albedoMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_SRGB",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL",
-     "CUBETF_NOZBUFFERREQUIRED"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "aoSpecularMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_LINEAR",
-    "TexChannel": 2,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": 1,
-    "Name": "normalAltMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_LINEAR",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL",
-     "CUBETF_NOZBUFFERREQUIRED"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "normalMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_LINEAR",
-    "TexChannel": 5,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   }
-  ]
- },
- "L2DIFFUSET0": {
-  "dstBlend": "CUBEAB_ZERO",
-  "flags": [
+   "CUBEMAT_FRESNELSPECULAR",
    "CUBEMAT_AMBIENTMAT",
    "CUBEMAT_DIFFUSEMAT",
    "CUBEMAT_SPECLARDIR",
@@ -1179,7 +2104,7 @@
    "NOALBEDOCORRECT": "@Undef"
   },
   "refName": "",
-  "shader": "L2DIFFUSET0",
+  "shader": "L2MULTIGRASS",
   "sortOffset": 0,
   "srcBlend": "CUBEAB_ONE",
   "textures": [
@@ -1194,7 +2119,7 @@
     "FrameCount": 1,
     "MipBias": 0,
     "MipLevels": -1,
-    "Name": "sTex0",
+    "Name": "sCleanGrass",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
     "StageType": "CUBETST_DIFFUSEMAP",
@@ -1203,332 +2128,6 @@
     "hasDefault": false,
     "inactive": false,
     "runtime": false
-   }
-  ]
- },
- "L2DIGITALFLAGEMISSIVE": {
-  "dstBlend": "CUBEAB_ZERO",
-  "flags": [
-   "CUBEMAT_AMBIENTMAT",
-   "CUBEMAT_DIFFUSEMAT",
-   "CUBEMAT_SPECLARDIR",
-   "CUBEMAT_EMISSIVMAT",
-   "CUBEMAT_EMISSIVDIR"
-  ],
-  "name": "",
-  "parameters": {
-   "StandardInfo": {
-    "ambientColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "blendPercent": 0,
-    "bumpScale": 0,
-    "cubeMapFresnel": {
-     "Exp": 5,
-     "Max": 0.5,
-     "Min": 0.5
-    },
-    "diffuseColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "emissiveColour": [
-     0,
-     0,
-     0,
-     1
-    ],
-    "refEnhance": 0,
-    "specFresnel": {
-     "Exp": 5,
-     "Max": 0.5,
-     "Min": 0.5
-    },
-    "specPower": 5,
-    "specularColour": [
-     1,
-     1,
-     1,
-     1
-    ]
-   },
-   "cbIntensity": {
-    "EmissiveLightIntensity": 1.0,
-    "PeriodSeconds": 0.5
-   }
-  },
-  "preprocessorFlags": {
-   "NOALBEDOCORRECT": "@Undef"
-  },
-  "refName": "",
-  "shader": "L2DIGITALFLAGEMISSIVE",
-  "sortOffset": 0,
-  "srcBlend": "CUBEAB_ONE",
-  "textures": [
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 13,
-    "Method": "CUBETAM_MANUAL",
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "sTex0",
-    "Rate": 1,
-    "Sequence": [
-     0,
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8,
-     9,
-     10,
-     11,
-     12,
-     0
-    ],
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "SkipFrame0": false,
-    "StageType": "CUBETST_DIFFUSEMAP",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": 1,
-    "Name": "sTex1",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_DIFFUSEMAP",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   }
-  ]
- },
- "L2IBLCURB": {
-  "dstBlend": "CUBEAB_ZERO",
-  "flags": [
-   "CUBEMAT_SPECULAR",
-   "CUBEMAT_AMBIENTMAT",
-   "CUBEMAT_DIFFUSEMAT",
-   "CUBEMAT_SPECLARDIR",
-   "CUBEMAT_EMISSIVMAT",
-   "CUBEMAT_EMISSIVDIR"
-  ],
-  "name": "",
-  "parameters": {
-   "StandardInfo": {
-    "ambientColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "blendPercent": 0,
-    "bumpScale": 1,
-    "cubeMapFresnel": {
-     "Exp": 4,
-     "Max": 1,
-     "Min": 0
-    },
-    "diffuseColour": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "emissiveColour": [
-     0,
-     0,
-     0,
-     1
-    ],
-    "refEnhance": 0,
-    "specFresnel": {
-     "Exp": 4,
-     "Max": 1,
-     "Min": 0
-    },
-    "specPower": 1,
-    "specularColour": [
-     1,
-     1,
-     1,
-     1
-    ]
-   },
-   "cbParameters": {
-    "Albedo_Blend": {
-     "Default": 0.5,
-     "Groove": 0.5,
-     "Marbles": 0.5,
-     "MixBias": 0.5
-    },
-    "Dust": {
-     "AO": 1,
-     "Albedo": [
-      1,
-      1,
-      1,
-      1
-     ],
-     "MarbleScale": 0.5,
-     "OverallScale": 0.5,
-     "Roughness": 0.5,
-     "Specular": 1
-    },
-    "Groove": {
-     "AO": 1,
-     "Albedo": [
-      1,
-      1,
-      1,
-      1
-     ],
-     "Roughness": 0.5,
-     "Specular": 1
-    },
-    "Marbles": {
-     "AO": 1,
-     "Albedo": [
-      1,
-      1,
-      1,
-      1
-     ],
-     "Roughness": 0.5,
-     "Specular": 0.5
-    },
-    "Material_Adjust": {
-     "AlbedoTint": [
-      1,
-      1,
-      1,
-      1
-     ],
-     "IOR": 1.0,
-     "NormalIntensity": 1,
-     "NormalShadowInfluence": 0.5,
-     "Roughness": 0.5,
-     "Specular": 1
-    },
-    "UV_Scale": {
-     "Albedo": [
-      1,
-      1
-     ],
-     "AlbedoAlt": [
-      1,
-      1
-     ],
-     "BlendWet": [
-      1,
-      1
-     ],
-     "Groove": [
-      1,
-      1
-     ],
-     "MarbleDust": [
-      1,
-      1
-     ],
-     "Normal": [
-      1,
-      1
-     ],
-     "RoadDetails": [
-      1,
-      1
-     ],
-     "aoSpec": [
-      1,
-      1
-     ]
-    }
-   }
-  },
-  "preprocessorFlags": {
-   "ALBEDOALTMAP": "@Null",
-   "ALBEDOALTUV": "UV_A",
-   "ALBEDOROUGHMAP": "@Null",
-   "ALBEDOROUGHUV": "UV_A",
-   "AOSPECMAP": "@Null",
-   "AOSPECUV": "UV_A",
-   "BLENDWETMASK": "@Null",
-   "BLENDWETUV": "UV_A",
-   "DUSTEFFECTS": "@Null",
-   "GROOVEMASK": "@Null",
-   "GROOVEUV": "UV_C",
-   "MARBLEDUSTMASK": "@Null",
-   "MARBLEDUSTMASKUV": "WorldPlanar",
-   "NORMALMAP": "@Null",
-   "NORMALUV": "UV_A",
-   "OVERLAYMAP": "@Null",
-   "OVERLAYUV": "WorldPlanar",
-   "PUDDLESPLASH": "@Null",
-   "RECEIVESHADOWS": "@Null",
-   "ROADDETAILSFROMUV": "@Undef",
-   "ROADDETAILSMAP": "@Null",
-   "ROADDETAILSUV": "UV_D",
-   "ROUGHNESSALBEDOALPHA": "@Null",
-   "RRGROOVE": "@Null",
-   "RRMARBLES": "@Null",
-   "USEOVERLAYMASK": "@Null",
-   "WETEFFECTS": "@Null"
-  },
-  "refName": "",
-  "shader": "L2IBLCURB",
-  "sortOffset": 0,
-  "srcBlend": "CUBEAB_ONE",
-  "textures": [
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL",
-     "CUBETF_NOZBUFFERREQUIRED"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "albedoMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_DIFFUSEMAP",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
    },
    {
     "AnisoLevel": 0,
@@ -1542,35 +2141,13 @@
     "FrameCount": 1,
     "MipBias": 0,
     "MipLevels": -1,
-    "Name": "marbleDustMaskMap",
+    "Name": "sDirt",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
-    "StageType": "CUBETST_BUMPMAP",
-    "TexChannel": 1,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_AUTOMIPMAP",
-     "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL",
-     "CUBETF_NOZBUFFERREQUIRED"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": -1,
-    "Name": "grooveMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_BUMPMAP",
+    "StageType": "CUBETST_DIFFUSEMAP",
     "TexChannel": 2,
     "Texture": "",
-    "hasDefault": true,
+    "hasDefault": false,
     "inactive": false,
     "runtime": false
    },
@@ -1586,13 +2163,13 @@
     "FrameCount": 1,
     "MipBias": 0,
     "MipLevels": -1,
-    "Name": "roadDetailsMap",
+    "Name": "sDirtNormal",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
     "StageType": "CUBETST_BUMPMAP",
-    "TexChannel": 3,
+    "TexChannel": 5,
     "Texture": "",
-    "hasDefault": true,
+    "hasDefault": false,
     "inactive": false,
     "runtime": false
    },
@@ -1608,13 +2185,13 @@
     "FrameCount": 1,
     "MipBias": 0,
     "MipLevels": -1,
-    "Name": "albedoAltMap",
+    "Name": "sGrassNormal",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
-    "StageType": "CUBETST_DIFFUSEMAP",
+    "StageType": "CUBETST_BUMPMAP",
     "TexChannel": 4,
     "Texture": "",
-    "hasDefault": true,
+    "hasDefault": false,
     "inactive": false,
     "runtime": false
    },
@@ -1630,13 +2207,13 @@
     "FrameCount": 1,
     "MipBias": 0,
     "MipLevels": -1,
-    "Name": "aoSpecularMap",
+    "Name": "sMultiPattern",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
-    "StageType": "CUBETST_BUMPMAP",
-    "TexChannel": 5,
+    "StageType": "CUBETST_SPECULARMAP",
+    "TexChannel": 3,
     "Texture": "",
-    "hasDefault": true,
+    "hasDefault": false,
     "inactive": false,
     "runtime": false
    },
@@ -1652,88 +2229,105 @@
     "FrameCount": 1,
     "MipBias": 0,
     "MipLevels": -1,
-    "Name": "normalMap",
+    "Name": "sRoughGrass",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
-    "StageType": "CUBETST_BUMPMAP",
-    "TexChannel": 6,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 1,
     "Texture": "",
-    "hasDefault": true,
+    "hasDefault": false,
     "inactive": false,
     "runtime": false
+   }
+  ]
+ },
+ "L2TRACKSIDELIVETVMONITOR": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_TWOSIDED",
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 0,
+    "cubeMapFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 5,
+     "Max": 0.5,
+     "Min": 0.5
+    },
+    "specPower": 5,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
    },
+   "cbMaterialExt": {
+    "TVScreen_Brightness": 0.5,
+    "TVScreen_Contrast": 0.5,
+    "TVScreen_Hue": 1.0,
+    "TVScreen_MinBrightness": 0.04,
+    "TVScreen_Saturation": 0.25,
+    "TVScreen_TextureGain": 0.9,
+    "TVScreen_TextureMaxColorClamp": 15
+   }
+  },
+  "preprocessorFlags": {
+   "NOALBEDOCORRECT": "@Undef"
+  },
+  "refName": "",
+  "shader": "L2TRACKSIDELIVETVMONITOR",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
    {
     "AnisoLevel": 0,
     "ChromaColor": 0,
     "Flags": [
+     "CUBETF_RENDERTARGET",
      "CUBETF_AUTOMIPMAP",
      "CUBETF_TRILINEAR",
-     "CUBETF_OWNEDBYMATERIAL"
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_BACKBUFFER"
     ],
-    "FrameCount": 0,
-    "MipBias": 0,
+    "FrameCount": 1,
+    "MipBias": -1,
     "MipLevels": -1,
-    "Name": "raindropTexture",
+    "Name": "sTex0",
     "ShaderPass": 0,
     "ShadowMipBias": 0,
-    "StageType": "CUBETST_RAINDROPMAP_STATIC",
-    "TexChannel": 7,
-    "Texture": "RAINDROPMAP_STATIC",
-    "hasDefault": false,
-    "inactive": false,
-    "runtime": true
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": 1,
-    "Name": "blendWetMaskMap",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_BUMPMAP",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": true,
-    "inactive": false,
-    "runtime": false
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": 1,
-    "Name": "planarMapper",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_DIFFUSEMAP",
-    "TexChannel": 0,
-    "Texture": "",
-    "hasDefault": false,
-    "inactive": false,
-    "runtime": true
-   },
-   {
-    "AnisoLevel": 0,
-    "ChromaColor": 0,
-    "Flags": [
-     "CUBETF_OWNEDBYMATERIAL"
-    ],
-    "FrameCount": 1,
-    "MipBias": 0,
-    "MipLevels": 1,
-    "Name": "sBlurredRefTexture",
-    "ShaderPass": 0,
-    "ShadowMipBias": 0,
-    "StageType": "CUBETST_DIFFUSEMAP",
+    "StageType": "CUBETST_FRAMEBUFFER",
     "TexChannel": 0,
     "Texture": "",
     "hasDefault": false,

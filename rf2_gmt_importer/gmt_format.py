@@ -16,13 +16,17 @@ counted from byte 4 of the file (i.e. absolute = stored + 4).
     0x148  u32   index buffer offset (rel. +4)
     0x14C  u32   section count
     0x150  u32   section table offset (rel. +4)   (156 bytes per section)
+    0x164  u32   bone count (skinned meshes, format flag 0x4000)
+    0x168  u32   bone table offset (rel. +4); equals the vertex offset when there are no bones
     0x17C  char[64] object name
 
 Section (156 bytes):  u32 flags, nverts, ?, nindices, ?, ?, vstart, ?, istart,
                       material index, ...   Indices are relative to vstart.
 
 Vertex (96 bytes):  pos f32x3, normal f32x3, colour u32 (D3DCOLOR, BGRA),
-                    12 bytes unused, tangent f32x3, binormal f32x3,
+                    u32 0, 4x u8 bone index, 3x u8 weight + u8 influence count
+                    (skinned meshes; static: 0 0 0 0 / 255 0 0 1),
+                    tangent f32x3, binormal f32x3,
                     4x uv f32x2
 
 Coordinates are left handed, Y up (Direct3D). Blender = (x, z, y).
@@ -38,6 +42,11 @@ except ImportError:  # Blender always ships numpy; this is only for safety
 
 VERTEX_SIZE = 96
 SECTION_SIZE = 156
+BONE_SIZE = 240
+# bone record (240 bytes): u32 0, u32 index, i32 parent @8 (-1 in all known files), name char[52] @12,
+# u32 1, bind matrix (bone -> GMT space, D3D row vectors) @68, u32 1, its inverse @136,
+# u32 2, 6 floats (0), scale f32x3 (1) @228
+_BONE_PARENT, _BONE_NAME, _BONE_M, _BONE_MINV = 8, 12, 68, 136
 HEADER_MIN = 0x1BC
 
 _TEX_EXT = re.compile(rb"[\x20-\x7e]{1,63}?\.(?:dds|DDS|tga|TGA|bmp|BMP|png|PNG|jpg|JPG|jpeg|JPEG)\x00")
@@ -48,9 +57,11 @@ class GMTError(Exception):
 
 
 class GMTSection:
-    __slots__ = ("flags", "num_verts", "num_indices", "vert_start", "index_start", "material_index")
+    __slots__ = ("flags", "num_verts", "num_indices", "vert_start", "index_start", "material_index",
+                 "palette")
 
-    def __init__(self, flags, nv, ni, vs, is_, mi):
+    def __init__(self, flags, nv, ni, vs, is_, mi, palette=None):
+        self.palette = palette          # skinned: global bone id per section-local bone index
         self.flags = flags
         self.num_verts = nv
         self.num_indices = ni
@@ -98,6 +109,13 @@ class GMTMesh:
         self.lod_in = 0.0
         self.pivot = (0.0, 0.0, 0.0)    # GMT space; moveable objects: vertices are relative to origin+pivot
         self.origin = (0.0, 0.0, 0.0)
+        self.bone_table = b""           # raw bone records (skinned meshes), BONE_SIZE bytes each
+        self.bone_names = []
+        self.skin = None                # (n,8) uint8: 4 bone indices, 3 weights, influence count
+
+    @property
+    def skinned(self):
+        return bool(self.bone_table)
 
 
 def _cstr(data, off, size=64):
@@ -228,6 +246,11 @@ def parse_gmt(data):
 
     # D3D left-handed Y-up  ->  Blender right-handed Z-up: (x, y, z) -> (x, z, y)
     mesh.positions = np.ascontiguousarray(V["pos"][:, [0, 2, 1]], dtype=np.float32)
+    nb, bo = struct.unpack_from("<2I", data, 0x164)
+    if 0 < nb < 1024 and bo + 4 + nb * BONE_SIZE <= len(data):
+        mesh.bone_table = bytes(data[bo + 4:bo + 4 + nb * BONE_SIZE])
+        mesh.bone_names = bone_names(mesh.bone_table)
+        mesh.skin = np.ascontiguousarray(V["unk"]).view(np.uint8).reshape(nv, 12)[:, 4:12].copy()
     nrm = V["nrm"][:, [0, 2, 1]].astype(np.float32)
     ln = np.linalg.norm(nrm, axis=1)
     bad = ln < 1e-8
@@ -253,11 +276,19 @@ def parse_gmt(data):
     sections = []
     if ns and so + ns * SECTION_SIZE <= len(data):
         for s in range(ns):
-            e = struct.unpack_from("<10I", data, so + s * SECTION_SIZE)
-            sections.append(GMTSection(e[0], e[1], e[3], e[6], e[8], e[9]))
+            e = struct.unpack_from("<25I", data, so + s * SECTION_SIZE)
+            pal = None
+            if mesh.bone_table and 0 < e[23] <= 256 and e[24] + 4 + e[23] <= len(data):
+                pal = np.frombuffer(data, np.uint8, e[23], e[24] + 4).copy()
+            sections.append(GMTSection(e[0], e[1], e[3], e[6], e[8], e[9], pal))
     if not sections:
         sections = [GMTSection(0, nv, ni, 0, 0, 0)]
     mesh.sections = sections
+    if mesh.skin is not None:                 # section-local bone indices -> global bone ids
+        for sec in sections:
+            if sec.palette is not None and len(sec.palette):
+                sl = mesh.skin[sec.vert_start:sec.vert_start + sec.num_verts, :4]
+                sl[:] = sec.palette[np.minimum(sl, len(sec.palette) - 1)]
 
     tris = []
     tmat = []
@@ -384,6 +415,7 @@ _TRI_DTYPE = None if np is None else np.dtype([
 ])
 SIGNATURE = bytes.fromhex("c8cfd2d8ced8e6c3d6ded8bebbabc190")
 FORMAT_FLAGS = 0x04000020
+SKINNED_FLAG = 0x4000
 SECTION_FLAGS = 0x20004080
 MAX_VERTS = 65535
 
@@ -441,18 +473,90 @@ def rename_material_block(raw, name):
 class GMTWriteSection:
     """vertices: structured VERTEX_DTYPE array (GMT space), indices: (m,3) relative to section."""
 
-    def __init__(self, vertices, indices, material_index):
+    def __init__(self, vertices, indices, material_index, palette=None):
         self.vertices = vertices
         self.indices = indices
         self.material_index = material_index
+        self.palette = palette          # skinned: bytes/list of global bone ids
 
 
 def _f32(x):
     return float(np.float32(x))
 
 
+def bone_names(table):
+    return [_cstr(table, i * BONE_SIZE + _BONE_NAME, 52) for i in range(len(table) // BONE_SIZE)]
+
+
+def bone_parents(table):
+    return [struct.unpack_from("<i", table, i * BONE_SIZE + _BONE_PARENT)[0]
+            for i in range(len(table) // BONE_SIZE)]
+
+
+def bone_matrices(table):
+    """(n,4,4) bind matrices, D3D row-vector convention (v_gmt = v_bone @ M)."""
+    n = len(table) // BONE_SIZE
+    out = np.zeros((n, 4, 4))
+    for i in range(n):
+        out[i] = np.array(struct.unpack_from("<16f", table, i * BONE_SIZE + _BONE_M)).reshape(4, 4)
+    return out
+
+
+def transform_bone_table(table, T):
+    """Move/rotate the bind pose with the mesh. T: 4x4 in GMT space, row-vector convention
+    (v' = v @ T). Animation files store keys relative to the bind pose and stay valid."""
+    if not table or np.allclose(T, np.eye(4)):
+        return table
+    out = bytearray(table)
+    Ti = np.linalg.inv(T)
+    for i in range(len(table) // BONE_SIZE):
+        b = i * BONE_SIZE
+        M = np.array(struct.unpack_from("<16f", out, b + _BONE_M)).reshape(4, 4)
+        Mi = np.array(struct.unpack_from("<16f", out, b + _BONE_MINV)).reshape(4, 4)
+        struct.pack_into("<16f", out, b + _BONE_M, *(M @ T).ravel())
+        struct.pack_into("<16f", out, b + _BONE_MINV, *(Ti @ Mi).ravel())
+    return bytes(out)
+
+
+def skin_to_weights(skin):
+    """(n,8) skin bytes -> (n,4) bone indices, (n,4) float weights."""
+    idx = skin[:, :4].astype(np.int32)
+    w = np.zeros((len(skin), 4))
+    w[:, :3] = skin[:, 4:7] / 255.0
+    cnt = skin[:, 7].astype(np.int32)
+    w[:, 3] = np.where(cnt >= 4, np.clip(1.0 - w[:, :3].sum(1), 0, 1), 0.0)
+    w[np.arange(4)[None, :] >= cnt[:, None]] = 0.0
+    return idx, w
+
+
+def weights_to_skin(idx, w):
+    """(n,k) bone indices and weights -> (n,8) skin bytes (up to 4 influences, weights sum to 255)."""
+    n = len(idx)
+    order = np.argsort(-w, axis=1)[:, :4]
+    wi = np.take_along_axis(w, order, 1)
+    ii = np.take_along_axis(idx, order, 1)
+    if wi.shape[1] < 4:
+        pad = 4 - wi.shape[1]
+        wi = np.pad(wi, ((0, 0), (0, pad)))
+        ii = np.pad(ii, ((0, 0), (0, pad)))
+    wi[wi < 1e-4] = 0.0
+    tot = wi.sum(1)
+    none = tot <= 0
+    wi[none, 0], ii[none, 0], tot[none] = 1.0, 0, 1.0
+    wi = wi / tot[:, None]
+    cnt = (wi > 0).sum(1)
+    q = np.round(wi * 255.0).astype(np.int32)
+    q[:, 0] += 255 - q.sum(1)                      # rounding goes to the strongest influence
+    ii[wi == 0] = 0
+    out = np.zeros((n, 8), np.uint8)
+    out[:, :4] = ii
+    out[:, 4:7] = np.clip(q[:, :3], 0, 255)
+    out[:, 7] = cnt
+    return out
+
+
 def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
-                    pivot=(0.0, 0.0, 0.0), origin=(0.0, 0.0, 0.0)):
+                    pivot=(0.0, 0.0, 0.0), origin=(0.0, 0.0, 0.0), flags=None, bone_table=b""):
     """Assemble a complete GMT file. All geometry must already be in GMT space (relative to
     origin + pivot for moveable objects)."""
     ns = len(sections)
@@ -467,9 +571,12 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
     so = 0x374
     to = so + SECTION_SIZE * ns
     po = to + 32 * nt
-    vo = po + 16 * nt
+    bo = po + 16 * nt
+    vo = bo + len(bone_table)
     io = vo + VERTEX_SIZE * nv
-    mo = io + 2 * ni
+    pal_o = io + 2 * ni
+    pal_bytes = b"".join(bytes(bytearray(s.palette)) for s in sections if s.palette is not None) if bone_table else b""
+    mo = pal_o + len(pal_bytes)
 
     verts = np.concatenate([s.vertices for s in sections]).astype(VERTEX_DTYPE, copy=False)
     pos = verts["pos"].astype(np.float32)
@@ -479,7 +586,9 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
     radius = np.float32(np.linalg.norm(pmax - pmin) / 2.0)
 
     out = bytearray(0x378)
-    struct.pack_into("<II", out, 0, mo, FORMAT_FLAGS)
+    if flags is None:
+        flags = FORMAT_FLAGS | (SKINNED_FLAG if bone_table else 0)
+    struct.pack_into("<II", out, 0, mo, flags)
     rmin = [float(v) for v in pmin]
     rmax = [float(v) for v in pmax]
     corners = []
@@ -491,7 +600,8 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
     struct.pack_into("<2f", out, 0x100, lod_in, lod_out)
     struct.pack_into("<3f", out, 0x114, *pivot)
     struct.pack_into("<3f", out, 0x120, *origin)
-    struct.pack_into("<16I", out, 0x13C, nv, vo, ni, io, ns, so, nt, to, nt, po, 0, vo, 0, 0, 0, 0)
+    struct.pack_into("<16I", out, 0x13C, nv, vo, ni, io, ns, so, nt, to, nt, po,
+                     len(bone_table) // BONE_SIZE, bo, 0, 0, 0, 0)
     _put_name(out, 0x17C, name)
     out[0x1BC:0x1BC + 16] = SIGNATURE
 
@@ -504,6 +614,9 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
         e = bytearray(SECTION_SIZE)
         struct.pack_into("<10I", e, 0, SECTION_FLAGS, len(s.vertices), 0, len(s.indices) * 3, 0, 0,
                          vstart, 0, istart, s.material_index)
+        if bone_table and s.palette is not None and len(s.palette):
+            struct.pack_into("<2I", e, 23 * 4, len(s.palette), pal_o)
+            pal_o += len(s.palette)
         sec_bytes += e
         tris_abs.append(np.asarray(s.indices, np.int64) + vstart)
         tri_sec.append(np.full(len(s.indices), k, np.uint32))
@@ -539,8 +652,10 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
     out += sec_bytes
     out += T.tobytes()
     out += PL.tobytes()
+    out += bone_table
     out += verts.tobytes()
     out += rel.tobytes()
+    out += pal_bytes
     out += struct.pack("<I", len(material_blocks))
     for b in material_blocks:
         out += b
@@ -552,8 +667,10 @@ def raw_sections_from_file(data):
     nv, vo, ni, io, ns, so = struct.unpack_from("<6I", data, 0x13C)
     V = np.frombuffer(data, VERTEX_DTYPE, nv, vo + 4)
     I = np.frombuffer(data, "<u2", ni, io + 4)
+    nb = struct.unpack_from("<I", data, 0x164)[0]
     out = []
     for s in range(ns):
-        e = struct.unpack_from("<10I", data, so + 4 + s * SECTION_SIZE)
-        out.append(GMTWriteSection(V[e[6]:e[6] + e[1]].copy(), I[e[8]:e[8] + e[3]].reshape(-1, 3).copy(), e[9]))
+        e = struct.unpack_from("<25I", data, so + 4 + s * SECTION_SIZE)
+        pal = data[e[24] + 4:e[24] + 4 + e[23]] if nb and e[23] else None
+        out.append(GMTWriteSection(V[e[6]:e[6] + e[1]].copy(), I[e[8]:e[8] + e[3]].reshape(-1, 3).copy(), e[9], pal))
     return out

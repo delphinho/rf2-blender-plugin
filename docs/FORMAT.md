@@ -18,7 +18,7 @@ General:
 | Offset | Type | Contents |
 |---|---|---|
 | 0x000 | u32 | material block offset (rel. +4) = index offset + 2·index count |
-| 0x004 | u32 | format flags, always `0x04000020` |
+| 0x004 | u32 | format flags: `0x04000020`, skinned (animated) meshes `0x04004020` |
 | 0x008 | 8× vec3 f32 | bounding box corners (unrounded). For y=min and y=max: (xmax,zmin), (xmax,zmax), (xmin,zmax), (xmin,zmin) |
 | 0x068–0x0DF | – | zeros |
 | 0x0E0 | f32 | radius = half the bbox diagonal |
@@ -38,17 +38,18 @@ General:
 | 0x158 | u32 | triangle table offset |
 | 0x15C | u32 | plane count (= nt) |
 | 0x160 | u32 | plane table offset |
-| 0x164 | u32 | 0 |
-| 0x168 | u32 | vertex offset (repeated) |
+| 0x164 | u32 | bone count (skinned meshes, otherwise 0) |
+| 0x168 | u32 | bone table offset; equals the vertex offset when there are no bones |
 | 0x17C | char[64] | object name |
 | 0x1BC | 16 bytes | constant signature `c8cfd2d8ced8e6c3d6ded8bebbabc190` |
 
 Block order, contiguous:
-`sections (156·ns) → triangle table (32·nt) → planes (16·nt) → vertices (96·nv) → indices (2·ni) → u32 material count + material blocks`
+`sections (156·ns) → triangle table (32·nt) → planes (16·nt) → bone table (240·nb) → vertices (96·nv) → indices (2·ni) → bone palettes (skinned only) → u32 material count + material blocks`
 
 ### 1.2 Section (156 bytes)
 `u32 flags (0x20004080), nverts, 0, nindices, 0, 0, vstart, 0, istart, materialIndex`, then zeros.
 Indices are **relative to `vstart`**. Typically one section per material.
+Skinned meshes: u32 #23 = palette size, u32 #24 = palette offset (rel. +4). The palette is a list of u8 global bone numbers; the bone indices in the section's vertices index this palette.
 
 ### 1.3 Vertex (96 bytes)
 | Offset | Contents |
@@ -56,7 +57,7 @@ Indices are **relative to `vstart`**. Typically one section per material.
 | 0 | position f32×3 |
 | 12 | normal f32×3 |
 | 24 | colour u32 (D3DCOLOR, bytes BGRA) |
-| 28 | 12 bytes, unused (0) |
+| 28 | u32 0, then 4× u8 bone index (into the section palette), 3× u8 weight, u8 influence count. Static meshes: `0 0 0 0 / 255 0 0 1`. The 4th weight is implied (255 − the other three) |
 | 40 | tangent f32×3 |
 | 52 | binormal f32×3 |
 | 64 | 4 UV sets f32×2 |
@@ -91,10 +92,38 @@ Indices are **relative to `vstart`**. Typically one section per material.
 - Many exporters write only a fallback material **L2DIFFUSET0 with one texture** into the GMT. The actual material is defined in the JSON of the same name (section 3).
 - The exporter keeps the original block unchanged. New materials use a standard L2DIFFUSET0 block (440 bytes) as a template, with only name and texture replaced.
 
-### 1.7 Writer verification
+### 1.7 Bone table (skinned meshes, 240 bytes per bone)
+| Offset | Contents |
+|---|---|
+| 0x00 | u32 0 |
+| 0x04 | u32 bone number |
+| 0x08 | i32 parent (−1 in all known files; the hierarchy is in the ANM) |
+| 0x0C | char[52] bone name (matches the ANM) |
+| 0x40 | u32 1, then 4×4 f32 bind matrix bone → GMT space (D3D row vectors, translation in the last row) |
+| 0x84 | u32 1, then the inverse bind matrix |
+| 0xC8 | u32 2, 6× f32 0, 3× f32 scale (1) |
+
+The bind pose is in the same space as the vertices (world space, or relative to origin + pivot for moveable objects). Moving a skinned object therefore means moving its vertices **and** its bind matrices; the animation files do not change.
+
+### 1.8 Writer verification
 Reading and writing gives byte-identical headers, sections, triangle tables (indices, axis, section and triangle number), vertices, indices and material blocks. The only differences come from floating-point rounding: plane normals ≤ 0.0002, sphere radii ≤ 0.004 mm. Check: `tools/check_gmt_roundtrip.py`.
 
 ---
+
+## 1a. ANM (skeletal animation)
+Little endian. Same 16-byte signature as the GMT.
+| Offset | Contents |
+|---|---|
+| 0x00 | signature |
+| 0x10 | char[64] animation name |
+| 0x50 | u32 type (1 or 5 seen) · f32 frame rate (30) · f32 duration (s) · u32 (bone count; not always equal to the stored number) |
+| 0x60 | bones until the end of the file |
+
+Bone: `char[32] name · char[32] parent name ("SCENE ROOT" for the root) · u32 bone number · u32 key count`, then the keys, 44 bytes each: `f32 time · f32×3 translation · f32×3 (0) · f32×4 rotation quaternion (x, y, z, w)`.
+
+Keys are **relative to the bind pose** stored in the GMT (the first key is identity). One ANM can therefore drive many instances in different places; moving or copying an animated object never requires a change to its ANM.
+
+In the SCN an instance references its animations with one line per animation: `AnimFile=NAME.ANM AutoStart=(seconds) PlaybackRate=(factor)`.
 
 ## 2. SCN
 

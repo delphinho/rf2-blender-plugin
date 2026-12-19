@@ -16,7 +16,8 @@ for fn in files:
     d = open(fn, "rb").read()
     try:
         m = G.parse_gmt(d)
-        out = G.write_gmt_bytes(m.name, G.raw_sections_from_file(d), [x.raw for x in m.materials], m.lod_out)
+        out = G.write_gmt_bytes(m.name, G.raw_sections_from_file(d), [x.raw for x in m.materials], m.lod_out,
+                               m.lod_in, m.pivot, m.origin, m.flags, m.bone_table)
     except Exception as ex:  # noqa: BLE001
         print("FAIL  %s: %s" % (os.path.basename(fn), ex))
         bad += 1
@@ -27,7 +28,9 @@ for fn in files:
     # differences only in float rounding of radius/planes/spheres?
     nv, vo, ni, io, ns, so, nt, to, npl, po = struct.unpack_from("<10I", d, 0x13C)
     a, b = np.frombuffer(d, np.uint8), np.frombuffer(out, np.uint8)
-    structural = len(d) != len(out) or (a[vo + 4:] != b[vo + 4:]).any()
+    nb, bo = struct.unpack_from("<2I", d, 0x164)
+    start = (bo if nb else vo) + 4
+    structural = len(d) != len(out) or (a[start:] != b[start:]).any()
     if structural:
         print("DIFF  %s" % os.path.basename(fn))
         bad += 1
