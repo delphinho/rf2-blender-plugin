@@ -444,8 +444,9 @@ class _Plan:
         self.share_with = None      # another plan whose GMT this object just reuses (Alt+D copies)
 
 
-def make_plans(objects, apply_renames=True, rename_gmt=True):
-    """Resolve renames, duplicates (Shift+D/Alt+D copies keep the custom properties) and new objects."""
+def make_plans(objects, apply_renames=True, rename_gmt=True, reserved=()):
+    """Resolve renames, duplicates (Shift+D/Alt+D copies keep the custom properties) and new objects.
+    reserved: instance names that exist in the SCN text and must not be reused."""
     plans = [_Plan(ob) for ob in objects]
     groups = {}
     for p in plans:
@@ -459,7 +460,7 @@ def make_plans(objects, apply_renames=True, rename_gmt=True):
             owner = sorted(ps, key=lambda p: p.ob.name)[0]
         for p in ps:
             owner_of[id(p)] = owner
-    taken = set()
+    taken = {str(n).lower() for n in reserved}
     for p in plans:
         ob = p.ob
         owner = owner_of.get(id(p))
@@ -492,6 +493,9 @@ def make_plans(objects, apply_renames=True, rename_gmt=True):
                 p.gmt_file = p.share_with.gmt_file
                 p.gmt_dir = p.share_with.gmt_dir
             base = rf2_safe_name(p.ob.name)
+            mi = p.ob.get("rf2_merged_instance")
+            if mi and p.ob.name == p.ob.get("rf2_import_name", ""):
+                base = rf2_safe_name(str(mi))          # object from an added SCN: keep its name
             name, k = base, 1
             while name.lower() in taken:
                 name = "%s_%d" % (base, k)
@@ -501,6 +505,52 @@ def make_plans(objects, apply_renames=True, rename_gmt=True):
             if p.share_with is None:
                 p.gmt_file = name + ".gmt"
     return plans
+
+
+def _resolve_paths(scene, values):
+    from . import resolve_rel_dirs
+    root = scene.get("rf2_locations_root", "")
+    return resolve_rel_dirs(root, values) if root else []
+
+
+def prepare_merged(scene, plans, depsgraph, apply_modifiers):
+    """Objects added from another SCN: an unchanged one keeps its GMT (found through the added
+    SearchPath); a changed one gets a GMT name that exists in no search folder (rF2 takes the
+    first file of that name it finds). Returns the plans whose GMT does not need to be written."""
+    text = _scn_text(scene) or ""
+    base_dirs = _resolve_paths(scene, rf2_scn.path_values(text, "SearchPath"))
+    merged_dirs = _resolve_paths(scene, [v for v in str(scene.get("rf2_merge_search", "")).split("\n") if v])
+
+    def exists(fn, dirs):
+        return any(os.path.isfile(os.path.join(d, fn)) for d in dirs)
+
+    keep = set()
+    for p in plans:
+        ob = p.ob
+        if not (p.is_new and ob.get("rf2_merged_from")) or p.share_with is not None:
+            continue
+        orig = _gmt_filename(ob)
+        unchanged = (ob.get("gmt_hash") == fingerprint(ob, depsgraph, apply_modifiers)
+                     and not ob.get("rf2_gmt_dirty"))
+        if unchanged and not exists(orig, base_dirs):
+            p.gmt_file = orig
+            src = ob.get("gmt_source", "")
+            p.gmt_dir = os.path.dirname(src) if src else None
+            keep.add(id(p))
+            continue
+        fn, k = p.gmt_file, 1
+        stem = os.path.splitext(fn)[0]
+        while exists(fn, base_dirs + merged_dirs) and os.path.normcase(fn) != "":
+            fn = "%s_%d.gmt" % (stem, k)
+            k += 1
+        p.gmt_file = fn
+    for p in plans:
+        if p.share_with is not None:
+            p.gmt_file = p.share_with.gmt_file
+            p.gmt_dir = p.share_with.gmt_dir
+            if id(p.share_with) in keep:
+                keep.add(id(p))
+    return keep
 
 
 def _gmt_filename(ob):
@@ -561,18 +611,32 @@ def build_scn(scene, plans_all, plans_scope, remove_deleted=False):
             changes[p.orig_instance] = kv
         if p.instance.lower() != p.orig_instance.lower():
             renames[p.orig_instance] = p.instance
+    merged = False
     for p in plans_scope:
         if p.is_new:
             blocks.append(rf2_scn.make_instance_block(p.instance, [("MeshFile", p.gmt_file)] +
                                                       _new_instance_props(p.ob),
                                                       extra_lines=_anim_lines(p.ob)))
+            merged = merged or bool(p.ob.get("rf2_merged_from"))
+    added_paths = 0
+    if merged:
+        # folders of the added SCN (its GMTs, ANMs, textures and material JSONs)
+        for key, prop in (("SearchPath", "rf2_merge_search"), ("MaterialPath", "rf2_merge_material")):
+            vals = [v for v in str(scene.get(prop, "")).split("\n") if v]
+            text, n = rf2_scn.add_path_lines(text, key, vals)
+            added_paths += n
     remove = set()
     if remove_deleted:
         kept = {p.orig_instance.lower() for p in plans_all if p.orig_instance}
         for n in str(scene.get("rf2_imported_instances", "")).split("\n"):
             if n and n.lower() not in kept:
                 remove.add(n)
-    return rf2_scn.patch_scn(text, changes, blocks, remove, renames)
+    new_text, stats = rf2_scn.patch_scn(text, changes, blocks, remove, renames)
+    if new_text is not None:
+        stats["paths"] = added_paths
+        stats["orphans"] = [p.ob.name for p in plans_all
+                            if not p.is_new and p.orig_instance and p.orig_instance.lower() not in spans]
+    return new_text, stats
 
 
 class EXPORT_OT_rf2_gmt(Operator):
@@ -675,10 +739,13 @@ class EXPORT_OT_rf2_gmt(Operator):
             return {"CANCELLED"}
         scope = self._objects(context)
         all_mesh = [o for o in scene.objects if o.type == "MESH"]
-        plans_all = make_plans(all_mesh, self.apply_renames, self.rename_gmt)
+        stext = _scn_text(scene)
+        reserved = [sp.name for sp in rf2_scn.parse_spans(stext)] if stext else []
+        plans_all = make_plans(all_mesh, self.apply_renames, self.rename_gmt, reserved)
         by_ob = {p.ob.name: p for p in plans_all}
         plans_scope = [by_ob[o.name] for o in scope if o.name in by_ob]
         depsgraph = context.evaluated_depsgraph_get()
+        keep_gmt = prepare_merged(scene, plans_all, depsgraph, self.apply_modifiers)
         default_dir = _default_gmt_dir(all_mesh)
         t0 = time.time()
         report = {"gmt": 0, "skipped": 0, "json": 0, "scn": ""}
@@ -690,6 +757,9 @@ class EXPORT_OT_rf2_gmt(Operator):
                 ob = p.ob
                 if p.share_with is not None:
                     continue           # Alt+D copy: same mesh data, the GMT is written once
+                if id(p) in keep_gmt and not (to_folder and not self.only_modified):
+                    report["skipped"] += 1
+                    continue           # unchanged object of an added SCN: its GMT stays where it is
                 fp = fingerprint(ob, depsgraph, self.apply_modifiers)
                 changed = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fp or p.is_new
                            or bool(ob.get("rf2_gmt_dirty"))
@@ -764,9 +834,14 @@ class EXPORT_OT_rf2_gmt(Operator):
                     self._backup(path)
                     with open(path, "wb") as fh:
                         fh.write(new_text.encode("latin-1", errors="replace"))
-                    report["scn"] = "%s (%d changed, %d renamed, %d references, %d new, %d removed)" % (
+                    report["scn"] = "%s (%d changed, %d renamed, %d references, %d new, %d removed%s)" % (
                         os.path.basename(path), stats["changed"], stats["renamed"], stats["references"],
-                        stats["added"], stats["removed"])
+                        stats["added"], stats["removed"],
+                        ", %d search/material paths added" % stats["paths"] if stats.get("paths") else "")
+                    if stats.get("orphans"):
+                        failed.append("SCN: %d object(s) belong to an instance that is not in %s and were "
+                                      "not written: %s" % (len(stats["orphans"]), os.path.basename(path),
+                                                           ", ".join(stats["orphans"][:6])))
                     if not to_folder:
                         # the written file is the new baseline
                         txt = bpy.data.texts.get(scene["rf2_scn_text"])
@@ -782,6 +857,9 @@ class EXPORT_OT_rf2_gmt(Operator):
                                 p.ob["scn_instance"] = p.instance
                                 p.ob["rf2_import_name"] = p.ob.name
                                 p.ob["gmt_file"] = p.gmt_file
+                                for k in ("rf2_merged_from", "rf2_merged_instance"):
+                                    if k in p.ob:
+                                        del p.ob[k]
                                 names.add(p.instance)
                         scene["rf2_imported_instances"] = "\n".join(sorted(n for n in names if n))
                 except OSError as ex:
@@ -894,6 +972,8 @@ class OBJECT_PT_rf2_instance(bpy.types.Panel):
         else:
             col.label(text="New instance: %s" % rf2_safe_name(ob.name), icon="ADD")
         col.label(text="GMT: %s" % (ob.get("gmt_file") or rf2_safe_name(ob.name) + ".gmt"), icon="FILE")
+        if ob.get("rf2_merged_from"):
+            col.label(text="Added from %s - written as a new instance" % ob["rf2_merged_from"], icon="IMPORT")
         if ob.get("gmt_bones"):
             col.label(text="Animated mesh: %d bones (bind pose moves with the object)" %
                       (len(ob.vertex_groups)), icon="ARMATURE_DATA")

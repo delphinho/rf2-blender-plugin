@@ -12,6 +12,8 @@
 - Shader table checked against more real material files: L2IBLSTANDARD emissive slot number fixed, L2IBLSTANDARDBLEND slots confirmed, engine slots planarMapper/sBlurredRefTexture, older shaders L2DASHBOARD, L2HIGHLUMSUN, L2MULTIGRASS, L2TRACKSIDELIVETVMONITOR (with neutral templates); templates gained missing flags, parameters and UV scales
 - Map flags are only switched for the texture slot that is edited (real files often keep a flag on for an engine default texture)
 - SearchPath folders are matched case-insensitively (Linux/macOS)
+- Import a second SCN into the same scene ("Add to Current SCN"): its objects are exported into the scene's SCN as new instances, its SearchPath/MaterialPath lines are added. Before, the second import replaced the first SCN and its objects were silently left out of the export
+- Export warns about objects whose instance is not in the scene's SCN
 
 ## 1.3.0 – 2026-12-19
 - Material JSON: lossless storage, editor panel for all fields, shader switching, texture slots, JSON export in rF2 Material Editor format

@@ -584,8 +584,18 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         description="Folder the SCN's SearchPath entries are relative to "
                     "(rFactor 2: ...\\ModDev\\Locations). Leave empty to detect it automatically")
 
+    add_to_scene: BoolProperty(
+        name="Add to Current SCN", default=True,
+        description="This scene already has an SCN: add the objects of this file to it. On export they "
+                    "are written into the scene's SCN as new instances (with their AnimFile lines), and "
+                    "its SearchPath/MaterialPath entries are added. Off: this file becomes the scene's SCN")
+
     def draw(self, context):
         layout = self.layout
+        if context.scene.get("rf2_scn_text"):
+            box = layout.box()
+            box.label(text="Scene SCN: " + os.path.basename(context.scene.get("rf2_scn_path", "")))
+            box.prop(self, "add_to_scene")
         layout.label(text="Locations folder (empty = auto):")
         layout.prop(self, "locations_dir", text="")
         self.draw_common(layout)
@@ -636,12 +646,32 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         with open(scn_path, "rb") as fh:
             raw = fh.read()
         scn_text = raw.decode("latin-1")
-        txt = bpy.data.texts.new("rf2_" + os.path.basename(scn_path))
-        txt.from_string(scn_text.replace("\r\n", "\n"))
-        sc["rf2_scn_text"] = txt.name
-        sc["rf2_scn_path"] = os.path.abspath(scn_path)
-        sc["rf2_scn_crlf"] = "\r\n" in scn_text
-        sc["rf2_locations_root"] = loc_root
+        merging = (self.add_to_scene and bool(sc.get("rf2_scn_text"))
+                   and bpy.data.texts.get(sc.get("rf2_scn_text", "")) is not None
+                   and os.path.normcase(os.path.abspath(scn_path))
+                   != os.path.normcase(os.path.abspath(sc.get("rf2_scn_path", ""))))
+        if merging:
+            # paths the merged objects need, written into the scene's SCN on export
+            for key, vals in (("rf2_merge_search", scn.search_paths), ("rf2_merge_material", scn.material_paths)):
+                have = [v for v in str(sc.get(key, "")).split("\n") if v]
+                for v in vals:
+                    if v.lower() not in (h.lower() for h in have):
+                        have.append(v)
+                sc[key] = "\n".join(have)
+            if loc_root and sc.get("rf2_locations_root") and os.path.normcase(loc_root) != \
+                    os.path.normcase(sc["rf2_locations_root"]):
+                self.report({"WARNING"}, "This SCN is in another Locations folder: its SearchPath entries "
+                                         "will not resolve from the scene's SCN")
+        else:
+            txt = bpy.data.texts.new("rf2_" + os.path.basename(scn_path))
+            txt.from_string(scn_text.replace("\r\n", "\n"))
+            sc["rf2_scn_text"] = txt.name
+            sc["rf2_scn_path"] = os.path.abspath(scn_path)
+            sc["rf2_scn_crlf"] = "\r\n" in scn_text
+            sc["rf2_locations_root"] = loc_root
+            for key in ("rf2_merge_search", "rf2_merge_material"):
+                if key in sc:
+                    del sc[key]
         anim_spans = {}
         for sp in rf2_scn.parse_spans(scn_text):
             anim_spans.setdefault(sp.name.lower(), sp)
@@ -702,7 +732,14 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                     loaded[path] = ob
                 for k, v in inst.props.items():
                     ob["scn_" + k] = v
-                ob["scn_instance"] = inst.name
+                if merging:
+                    # not an instance of the scene's SCN yet: exported as a new instance
+                    ob["rf2_merged_from"] = os.path.basename(scn_path)
+                    ob["rf2_merged_instance"] = inst.name
+                    if "scn_instance" in ob:
+                        del ob["scn_instance"]
+                else:
+                    ob["scn_instance"] = inst.name
                 sp = anim_spans.get(inst.name.lower())
                 if sp is not None:
                     al = rf2_scn.anim_lines(scn_text, sp)
@@ -713,7 +750,8 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
             except (gmt_format.GMTError, OSError, ValueError) as ex:
                 failed.append("%s: %s" % (mf, ex))
         wm.progress_end()
-        sc["rf2_imported_instances"] = "\n".join(imported_names)
+        if not merging:
+            sc["rf2_imported_instances"] = "\n".join(imported_names)
 
         _select(context, objs)
         _report_missing(self, missing_tex)
@@ -723,8 +761,9 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                 len(missing_mesh), hint, ", ".join(missing_mesh[:6])))
         for f in failed:
             self.report({"WARNING"}, f)
-        self.report({"INFO"}, "Imported %d object(s) from %s in %.1fs" % (
-            len(objs), os.path.basename(scn_path), time.time() - t0))
+        self.report({"INFO"}, "Imported %d object(s) from %s in %.1fs%s" % (
+            len(objs), os.path.basename(scn_path), time.time() - t0,
+            " - added to %s" % os.path.basename(sc.get("rf2_scn_path", "")) if merging else ""))
         return {"FINISHED"} if objs else {"CANCELLED"}
 
 

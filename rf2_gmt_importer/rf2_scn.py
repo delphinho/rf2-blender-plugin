@@ -103,6 +103,42 @@ def anim_lines(text, inst):
     return [l for l, _ in lines]
 
 
+def path_values(text, key):
+    """Values of top-level lines like SearchPath=... / MaterialPath=..."""
+    out = []
+    for line in text.splitlines():
+        t = line.strip()
+        if t.lower().startswith(key.lower() + "="):
+            out.append(t.split("=", 1)[1].split("//")[0].strip())
+    return out
+
+
+def _norm_path(v):
+    return v.replace("/", "\\").strip().strip("\\").lower()
+
+
+def add_path_lines(text, key, values):
+    """Add SearchPath=/MaterialPath= lines that are not there yet, after the last existing one (so
+    the SCN's own folders keep priority). Returns (text, number added)."""
+    have = {_norm_path(v) for v in path_values(text, key)}
+    new = []
+    for v in values:
+        if v and _norm_path(v) not in have:
+            have.add(_norm_path(v))
+            new.append(v)
+    if not new:
+        return text, 0
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(newline)
+    last = max((i for i, l in enumerate(lines) if l.strip().lower().startswith(key.lower() + "=")), default=-1)
+    ins = ["%s=%s" % (key, v) for v in new]
+    if last < 0:
+        lines = ins + lines
+    else:
+        lines = lines[:last + 1] + ins + lines[last + 1:]
+    return newline.join(lines), len(new)
+
+
 def make_instance_block(name, props, newline="\r\n", indent="\t", extra_lines=()):
     """props: ordered list of (key, value); MeshFile first, rest on the same line like rF2 exporters.
     extra_lines: further complete lines (e.g. AnimFile entries)."""

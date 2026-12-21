@@ -24,6 +24,7 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - **Merge Vertices** (on by default): vertices with the same position become one Blender vertex, so the mesh is connected and easy to edit. Normals, UVs and colours stay per corner, and the two sides of double sided cards stay separate. Turn it off to get exactly the vertices stored in the GMT.
 - **Alpha Cutout**: materials with the chroma key flag get their albedo alpha as a cutout mask in the preview.
 - Moveable objects (pivot/origin in the GMT header) are placed at their position; the object's location is written back as the pivot on export. LOD In is kept.
+- **Several SCNs in one scene**: import a track, then import a second SCN (e.g. marshals or other props) with "Add to Current SCN". On export its objects are written into the track's SCN as new instances, with their `AnimFile=` lines, and its SearchPath/MaterialPath entries are added after the track's own. Unchanged objects keep their GMT; a moved one gets a new GMT name that exists in no search folder.
 - **Animated (skinned) meshes** such as flags, marshals and crowds: bone weights become vertex groups, the bone table is kept. Move, rotate or copy the object and export: the bind pose moves with it, so the existing ANM files keep working. All `AnimFile=` lines of an instance are kept, also for copies.
 
 ### Editing
