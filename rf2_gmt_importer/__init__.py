@@ -13,13 +13,14 @@ bl_info = {
 
 import os
 import time
+from struct import error as struct_error
 
 import bpy
 from bpy.props import BoolProperty, CollectionProperty, FloatProperty, StringProperty
 from bpy.types import Operator, OperatorFileListElement
 from bpy_extras.io_utils import ImportHelper
 
-from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn
+from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 
@@ -409,6 +410,7 @@ def _collect_opts(op):
     o.texture_dir = op.texture_dir
     o.use_json = op.use_json_materials
     o.flip_green = op.flip_normal_green
+    o.skeleton = op.use_skeleton
     o.matlib = None
     return o
 
@@ -442,6 +444,10 @@ class _CommonProps:
         description="Show materials as described by the rFactor 2 material JSON files (MaterialPath) "
                     "instead of the simple GMT material (approximation). The JSON data is always "
                     "imported and editable in Material Properties, whatever this is set to")
+    use_skeleton: BoolProperty(
+        name="Skeleton + Animations", default=True,
+        description="Animated (skinned) meshes get an armature, and the ANM files of their SCN "
+                    "instance (AnimFile=) are loaded as Actions, so the motion plays in Blender")
     flip_normal_green: BoolProperty(
         name="DirectX Normal Maps", default=True,
         description="Invert the green channel of normal maps (rF2 uses DirectX normal maps)")
@@ -458,6 +464,7 @@ class _CommonProps:
         col.prop(self, "import_vertex_colors")
         col.prop(self, "use_custom_normals")
         col.prop(self, "use_alpha")
+        col.prop(self, "use_skeleton")
         col.label(text="Texture folder (optional):")
         col.prop(self, "texture_dir", text="")
         box = layout.box()
@@ -556,6 +563,8 @@ class IMPORT_OT_rf2_gmt(Operator, ImportHelper, _CommonProps):
                 failed.append("%s: %s" % (os.path.basename(p), ex))
             wm.progress_update(i + 1)
         wm.progress_end()
+        if opts.skeleton:
+            _add_rigs(self, context, objs, None, opts)
 
         _select(context, objs)
         _report_missing(self, missing)
@@ -752,6 +761,8 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         wm.progress_end()
         if not merging:
             sc["rf2_imported_instances"] = "\n".join(imported_names)
+        if opts.skeleton:
+            _add_rigs(self, context, objs, _FileFinder(dirs), opts)
 
         _select(context, objs)
         _report_missing(self, missing_tex)
@@ -765,6 +776,46 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
             len(objs), os.path.basename(scn_path), time.time() - t0,
             " - added to %s" % os.path.basename(sc.get("rf2_scn_path", "")) if merging else ""))
         return {"FINISHED"} if objs else {"CANCELLED"}
+
+
+def _add_rigs(op, context, objs, anm_finder, opts):
+    """Armature for every animated mesh; ANM files of its SCN instance loaded as Actions."""
+    cache, actions, missing, failed, n = {}, [], set(), [], 0
+    for ob in objs:
+        if not ob.get("gmt_bones") or rf2_anim.rig_of(ob) is not None:
+            continue
+        try:
+            rig = rf2_anim.build_armature(context, ob, scale=opts.scale)
+        except (ValueError, RuntimeError) as ex:
+            failed.append("%s: %s" % (ob.name, ex))
+            continue
+        n += 1
+        first = None
+        for fn in rf2_anim.anim_files(ob):
+            path = anm_finder.find(fn) if anm_finder else None
+            if not path:
+                missing.add(fn)
+                continue
+            try:
+                act = rf2_anim.load_anm_on(rig, path, context.scene, cache, opts.scale)
+            except (ValueError, OSError, struct_error) as ex:
+                failed.append("%s: %s" % (fn, ex))
+                continue
+            actions.append(act)
+            first = first or act
+        if first is not None:                  # the first AnimFile of the instance is shown
+            rig.animation_data.action = first
+            if len(first.slots):
+                rig.animation_data.action_slot = first.slots[0]
+    if actions:
+        rf2_anim.apply_scene_range(context.scene, actions)
+    if n:
+        op.report({"INFO"}, "%d animated mesh(es) with skeleton, %d animation(s) loaded"
+                  % (n, len(set(actions))))
+    if missing:
+        op.report({"WARNING"}, "%d ANM file(s) not found: %s" % (len(missing), ", ".join(sorted(missing)[:6])))
+    for f in failed:
+        op.report({"WARNING"}, f)
 
 
 def _select(context, objs):
@@ -813,7 +864,7 @@ class IO_FH_rf2_gmt(bpy.types.FileHandler):
 classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IO_FH_rf2_gmt,
            rf2_export.EXPORT_OT_rf2_gmt, rf2_export.OBJECT_OT_rf2_reset_tracking,
            rf2_export.OBJECT_OT_rf2_select_modified, rf2_export.OBJECT_OT_rf2_scn_prop_add,
-           rf2_export.OBJECT_PT_rf2_instance)
+           rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes
 
 
 def register():

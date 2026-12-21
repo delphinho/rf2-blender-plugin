@@ -26,6 +26,7 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - Moveable objects (pivot/origin in the GMT header) are placed at their position; the object's location is written back as the pivot on export. LOD In is kept.
 - **Several SCNs in one scene**: import a track, then import a second SCN (e.g. marshals or other props) with "Add to Current SCN". On export its objects are written into the track's SCN as new instances, with their `AnimFile=` lines, and its SearchPath/MaterialPath entries are added after the track's own. Unchanged objects keep their GMT; a moved one gets a new GMT name that exists in no search folder.
 - **Animated (skinned) meshes** such as flags, marshals and crowds: bone weights become vertex groups, the bone table is kept. Move, rotate or copy the object and export: the bind pose moves with it, so the existing ANM files keep working. All `AnimFile=` lines of an instance are kept, also for copies.
+- **Skeleton + Animations** (on by default): animated meshes get an armature, and the ANM files of their SCN instance are loaded as Actions. Press Space to play. Object Properties → *rFactor 2 Animation* lists the animations with a play button each and loads further ANM files. The export always writes the bind pose, whatever frame is shown.
 
 ### Editing
 - **Material Properties → rFactor 2 Material (JSON)**: shader, textures per slot, UV channel per map (`UV_A`–`UV_D`, `WorldPlanar`), UV scale, all parameters, blend modes and flags. Also: switch shader, add/remove slots, create/load/revert JSON.
@@ -49,7 +50,7 @@ The baseline for "Only Modified" is stored in the .blend file. It is the state a
 Material JSONs are only written for materials that have one (imported from the MaterialPath or created in the panel). An unchanged JSON is never rewritten in place.
 
 ## Limitations
-- ANM files are not imported as Blender animations (no preview of the motion); they don't need to change when objects are moved.
+- Animations can be played but not yet exported as ANM.
 - Do not enable another add-on that also registers rFactor 2 material properties at the same time.
 - Max. **65,535 vertices per GMT** (16-bit indices in the format).
 - **MAS archives** are not read; GMTs must be unpacked.

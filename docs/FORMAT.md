@@ -121,7 +121,9 @@ Little endian. Same 16-byte signature as the GMT.
 
 Bone: `char[32] name · char[32] parent name ("SCENE ROOT" for the root) · u32 bone number · u32 key count`, then the keys, 44 bytes each: `f32 time · f32×3 translation · f32×3 (0) · f32×4 rotation quaternion (x, y, z, w)`.
 
-Keys are **relative to the bind pose** stored in the GMT (the first key is identity). One ANM can therefore drive many instances in different places; moving or copying an animated object never requires a change to its ANM.
+Keys are **relative to the bind pose** stored in the GMT, expressed in the bone's own frame, and each key already contains the motion of the bone's parents (the hierarchy is only informative). With the bind matrix `M` and the key as a row-vector transform `D` (rotation from the quaternion, then translation), a vertex skinned to the bone moves by `v' = v · M⁻¹ · D · M`; with several influences the results are blended by weight. Joints stay connected under this rule on all stock files tested. Bones of the ANM that are not in the GMT (biped helpers, the mesh node) carry other values and are ignored.
+
+One ANM can therefore drive many instances in different places; moving or copying an animated object never requires a change to its ANM.
 
 In the SCN an instance references its animations with one line per animation: `AnimFile=NAME.ANM AutoStart=(seconds) PlaybackRate=(factor)`.
 

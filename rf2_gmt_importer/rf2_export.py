@@ -14,6 +14,7 @@ from bpy.props import BoolProperty, EnumProperty, StringProperty
 from bpy.types import Operator
 
 from . import gmt_format as G
+from . import rf2_anim
 from . import rf2_matjson as MJ
 from . import rf2_scn
 
@@ -27,7 +28,9 @@ _SUFFIX = re.compile(r"\.\d{3}$")
 
 def _get_mesh(ob, depsgraph, apply_modifiers):
     """Return (mesh, cleanup_fn). Uses the evaluated mesh only when it differs."""
-    if apply_modifiers and depsgraph is not None and len(ob.modifiers):
+    # the rF2 skeleton (armature modifier) only animates: the GMT gets the undeformed bind pose
+    mods = [m for m in ob.modifiers if m.type != "ARMATURE" and m.show_viewport]
+    if apply_modifiers and depsgraph is not None and mods:
         ev = ob.evaluated_get(depsgraph)
         me = ev.to_mesh()
         return me, ev.to_mesh_clear
@@ -737,6 +740,13 @@ class EXPORT_OT_rf2_gmt(Operator):
         if to_folder and not os.path.isdir(folder):
             self.report({"ERROR"}, "Choose a valid output folder")
             return {"CANCELLED"}
+        with rf2_anim.rest_pose(context):      # the bind pose is exported, not the animation frame
+            return self._execute(context)
+
+    def _execute(self, context):
+        scene = context.scene
+        folder = bpy.path.abspath(self.directory) if self.directory else ""
+        to_folder = self.target == "FOLDER"
         scope = self._objects(context)
         all_mesh = [o for o in scene.objects if o.type == "MESH"]
         stext = _scn_text(scene)
@@ -894,6 +904,10 @@ class OBJECT_OT_rf2_reset_tracking(Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        with rf2_anim.rest_pose(context):
+            return self._run(context)
+
+    def _run(self, context):
         dg = context.evaluated_depsgraph_get()
         n = 0
         for ob in context.selected_objects:
@@ -913,6 +927,10 @@ class OBJECT_OT_rf2_select_modified(Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        with rf2_anim.rest_pose(context):
+            return self._run(context)
+
+    def _run(self, context):
         dg = context.evaluated_depsgraph_get()
         n = 0
         for ob in context.view_layer.objects:

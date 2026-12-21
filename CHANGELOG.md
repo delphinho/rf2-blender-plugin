@@ -3,6 +3,7 @@
 ## 1.4.1 – 2026-12-21
 - Import a second SCN into the same scene ("Add to Current SCN"): its objects are exported into the scene's SCN as new instances, its SearchPath/MaterialPath lines are added. Before, the second import replaced the first SCN and its objects were silently left out of the export
 - Export warns about objects whose instance is not in the scene's SCN
+- Animated meshes get a skeleton (armature) and their ANM files are loaded as Actions, so the motion plays in Blender. New panel "rFactor 2 Animation" (play per animation, load ANM, add skeleton). Export always uses the bind pose
 
 ## 1.4.0 – 2026-12-19
 - Import: "Merge Vertices" (on by default) welds vertices by position; double sided cards keep separate sides, normals stay per corner
