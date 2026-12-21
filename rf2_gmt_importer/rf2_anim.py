@@ -216,16 +216,35 @@ def assign_action(rig, act, data):
                 fc.update()
 
 
+def skeleton_key(bone_table, scale=1.0):
+    """Two skeletons can share an Action when every bone has the same name, scale and mirroring
+    (the Action holds bone-local keys; where a bone stands does not matter)."""
+    import hashlib
+    parts = []
+    for name, rest, K, Ki in bone_frames(bone_table, scale):
+        parts.append("%s:%.4f:%.4f:%.4f" % (name.lower(), K[0, 0], K[1, 1], K[2, 2]))
+    return hashlib.md5("|".join(sorted(parts)).encode()).hexdigest()[:16]
+
+
+def _find_action(anm_name, skel):
+    for a in bpy.data.actions:
+        if a.get("rf2_anm", "").lower() == anm_name.lower() and a.get("rf2_skeleton") == skel:
+            return a
+    return None
+
+
 def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
-    """Load one ANM onto an armature (an existing Action for the same file is reused)."""
+    """Load one ANM onto an armature. An Action already made for the same file and a matching
+    skeleton is reused, so many marshals share one Action per animation."""
     import base64
     mesh = mesh_of(rig)
     if mesh is None or not mesh.get("gmt_bones"):
         raise ValueError("%s has no animated rF2 mesh" % rig.name)
     table = base64.b64decode(mesh["gmt_bones"])
-    key = (os.path.normcase(os.path.abspath(path)), tuple(G.bone_names(table)))
+    skel = skeleton_key(table, scale)
+    rig["rf2_skeleton"] = skel
     fps = scene.render.fps / (scene.render.fps_base or 1.0)
-    act = (action_cache or {}).get(key)
+    act = _find_action(os.path.basename(path), skel)
     if act is None:
         anm = read_anm(path)
         name = os.path.splitext(os.path.basename(path))[0]
@@ -234,9 +253,8 @@ def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
         act.use_frame_range = True
         act.frame_start, act.frame_end = 1.0, max(2.0, last)
         act["rf2_anm"] = os.path.basename(path)
+        act["rf2_skeleton"] = skel
         assign_action(rig, act, data)
-        if action_cache is not None:
-            action_cache[key] = act
     else:
         ad = rig.animation_data or rig.animation_data_create()
         ad.action = act
@@ -350,6 +368,10 @@ class RF2_OT_load_anm(Operator, ImportHelper):
             except (ValueError, OSError, struct.error) as ex:
                 self.report({"WARNING"}, "%s: %s" % (os.path.basename(p), ex))
                 continue
+            names = [n for n in str(mesh.get("rf2_extra_anims", "")).split("\n") if n]
+            if act.get("rf2_anm") and act["rf2_anm"].lower() not in (n.lower() for n in names):
+                names.append(act["rf2_anm"])
+                mesh["rf2_extra_anims"] = "\n".join(names)
             acts.append(act)
             first = first or act
         if first is not None:
@@ -403,9 +425,17 @@ class OBJECT_PT_rf2_animation(Panel):
             return
         l.label(text="Skeleton: %s (%d bones)" % (rig.name, len(rig.data.bones)), icon="ARMATURE_DATA")
         cur = rig.animation_data.action if rig.animation_data else None
+        skel = rig.get("rf2_skeleton")
         names = {fn.lower() for fn in anim_files(mesh)}
-        acts = [a for a in bpy.data.actions if a.get("rf2_anm")
-                and (a.get("rf2_anm", "").lower() in names or a == cur)]
+        names |= {n.lower() for n in str(mesh.get("rf2_extra_anims", "")).split("\n") if n}
+        acts, seen = [], set()
+        for a in sorted(bpy.data.actions, key=lambda a: a.get("rf2_anm", a.name).lower()):
+            anm = a.get("rf2_anm", "").lower()
+            if not anm or anm in seen:
+                continue
+            if a == cur or (a.get("rf2_skeleton") == skel and anm in names):
+                acts.append(a)
+                seen.add(anm)
         col = l.column(align=True)
         for a in acts:
             row = col.row(align=True)
