@@ -227,10 +227,11 @@ def skeleton_key(bone_table, scale=1.0):
     return hashlib.md5("|".join(sorted(parts)).encode()).hexdigest()[:16]
 
 
-def _find_action(anm_name, skel):
+def _find_action(anm_name, skel, bones=None):
     for a in bpy.data.actions:
         if a.get("rf2_anm", "").lower() == anm_name.lower() and a.get("rf2_skeleton") == skel:
-            return a
+            if bones is None or _action_bones(a) <= bones:     # never trust a stored key alone
+                return a
     return None
 
 
@@ -245,7 +246,7 @@ def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
     skel = skeleton_key(table, scale)
     rig["rf2_skeleton"] = skel
     fps = scene.render.fps / (scene.render.fps_base or 1.0)
-    act = _find_action(os.path.basename(path), skel)
+    act = _find_action(os.path.basename(path), skel, {b.name for b in rig.data.bones})
     if act is None:
         anm = read_anm(path)
         name = os.path.splitext(os.path.basename(path))[0]
@@ -282,11 +283,12 @@ def _action_bones(act):
 
 
 def rig_skeleton(rig, mesh):
+    """Always computed from the GMT bone table: a key stored by an older version of the add-on
+    may have been made with a different rule."""
     import base64
-    key = rig.get("rf2_skeleton")
-    if not key and mesh is not None and mesh.get("gmt_bones"):
-        key = skeleton_key(base64.b64decode(mesh["gmt_bones"]))
-    return key
+    if mesh is not None and mesh.get("gmt_bones"):
+        return skeleton_key(base64.b64decode(mesh["gmt_bones"]))
+    return rig.get("rf2_skeleton")
 
 
 def find_anm_file(scene, anm_name, hint=None):
@@ -311,14 +313,10 @@ def resolve_action(rig, mesh, anm_name, scene):
     """The Action that plays anm_name on this skeleton: one made for the same skeleton, an older
     one that animates exactly these bones, or the ANM loaded again from its file."""
     skel = rig_skeleton(rig, mesh)
+    bones = {b.name for b in rig.data.bones}
     cands = [a for a in bpy.data.actions if a.get("rf2_anm", "").lower() == anm_name.lower()]
     for a in cands:
-        if skel and a.get("rf2_skeleton") == skel:
-            return a
-    bones = {b.name for b in rig.data.bones}
-    for a in cands:
-        ab = _action_bones(a)
-        if not a.get("rf2_skeleton") and ab and ab <= bones:
+        if skel and a.get("rf2_skeleton") == skel and _action_bones(a) <= bones:
             return a
     hint = next((a.get("rf2_anm_path") for a in cands if a.get("rf2_anm_path")), None)
     path = find_anm_file(scene, anm_name, hint)
