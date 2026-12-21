@@ -111,10 +111,10 @@ Reading and writing gives byte-identical headers, sections, triangle tables (ind
 ---
 
 ## 1a. ANM (skeletal animation)
-Little endian. Same 16-byte signature as the GMT.
+Little endian. Starts with a 16-byte version tag `c8 cf d2 d8 ce d8 e6 bd d7 d7 d8 be bb ab bf 90` (not the GMT signature; rF2 rejects other values with "Wrong ANM version").
 | Offset | Contents |
 |---|---|
-| 0x00 | signature |
+| 0x00 | version tag (16 bytes) |
 | 0x10 | char[64] animation name |
 | 0x50 | u32 type (1 or 5 seen) · f32 frame rate (30) · f32 duration (s) · u32 (bone count; not always equal to the stored number) |
 | 0x60 | bones until the end of the file |

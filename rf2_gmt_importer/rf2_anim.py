@@ -21,6 +21,9 @@ from mathutils import Matrix, Quaternion, Vector
 from . import gmt_format as G
 
 ANM_SIGNATURE_OFFSET = 0x50
+# first 16 bytes of every stock ANM (a version tag; it differs from the GMT signature and rF2
+# refuses the file with "Wrong ANM version" otherwise)
+ANM_SIGNATURE = bytes.fromhex("c8cfd2d8ced8e6bdd7d7d8bebbabbf90")
 KEY_FLOATS = 11            # time, translation xyz, 3 unused, quaternion xyzw
 
 
@@ -404,7 +407,7 @@ def resolve_action(rig, mesh, anm_name, scene):
 def write_anm(path, anm):
     """Write an ANM dict (as read_anm returns it, plus 'signature')."""
     out = bytearray()
-    out += anm.get("signature") or G.SIGNATURE
+    out += anm.get("signature") or ANM_SIGNATURE
     out += anm.get("name", "").encode("latin-1", "replace")[:63].ljust(64, b"\0")
     out += struct.pack("<IffI", int(anm.get("type", 1)), float(anm.get("fps", 30.0)),
                        float(anm.get("duration", 0.0)), int(anm.get("count", len(anm["bones"]))))
