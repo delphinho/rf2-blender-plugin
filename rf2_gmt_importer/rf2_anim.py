@@ -222,7 +222,8 @@ def skeleton_key(bone_table, scale=1.0):
     import hashlib
     parts = []
     for name, rest, K, Ki in bone_frames(bone_table, scale):
-        parts.append("%s:%.4f:%.4f:%.4f" % (name.lower(), K[0, 0], K[1, 1], K[2, 2]))
+        # exact names: Action channels address pose bones by their case-sensitive name
+        parts.append("%s:%.4f:%.4f:%.4f" % (name, K[0, 0], K[1, 1], K[2, 2]))
     return hashlib.md5("|".join(sorted(parts)).encode()).hexdigest()[:16]
 
 
@@ -253,6 +254,7 @@ def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
         act.use_frame_range = True
         act.frame_start, act.frame_end = 1.0, max(2.0, last)
         act["rf2_anm"] = os.path.basename(path)
+        act["rf2_anm_path"] = os.path.abspath(path)
         act["rf2_skeleton"] = skel
         assign_action(rig, act, data)
     else:
@@ -261,6 +263,68 @@ def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
         if len(act.slots):
             ad.action_slot = act.slots[0]
     return act
+
+
+def _action_bones(act):
+    """Pose bone names an Action animates."""
+    names = set()
+    try:
+        for layer in act.layers:
+            for strip in layer.strips:
+                for bag in strip.channelbags:
+                    for fc in bag.fcurves:
+                        p = fc.data_path
+                        if p.startswith('pose.bones["'):
+                            names.add(p[12:p.index('"]', 12)])
+    except (AttributeError, ValueError):
+        pass
+    return names
+
+
+def rig_skeleton(rig, mesh):
+    import base64
+    key = rig.get("rf2_skeleton")
+    if not key and mesh is not None and mesh.get("gmt_bones"):
+        key = skeleton_key(base64.b64decode(mesh["gmt_bones"]))
+    return key
+
+
+def find_anm_file(scene, anm_name, hint=None):
+    from . import rf2_matjson
+    cands = []
+    if hint:
+        cands.append(hint)
+    for d in rf2_matjson.scene_dirs(scene, "rf2_tex_dirs"):
+        cands.append(os.path.join(d, anm_name))
+    for c in cands:
+        if os.path.isfile(c):
+            return c
+        d, fn = os.path.split(c)
+        if os.path.isdir(d):
+            for e in os.listdir(d):
+                if e.lower() == fn.lower():
+                    return os.path.join(d, e)
+    return None
+
+
+def resolve_action(rig, mesh, anm_name, scene):
+    """The Action that plays anm_name on this skeleton: one made for the same skeleton, an older
+    one that animates exactly these bones, or the ANM loaded again from its file."""
+    skel = rig_skeleton(rig, mesh)
+    cands = [a for a in bpy.data.actions if a.get("rf2_anm", "").lower() == anm_name.lower()]
+    for a in cands:
+        if skel and a.get("rf2_skeleton") == skel:
+            return a
+    bones = {b.name for b in rig.data.bones}
+    for a in cands:
+        ab = _action_bones(a)
+        if not a.get("rf2_skeleton") and ab and ab <= bones:
+            return a
+    hint = next((a.get("rf2_anm_path") for a in cands if a.get("rf2_anm_path")), None)
+    path = find_anm_file(scene, anm_name, hint)
+    if path is None:
+        return None
+    return load_anm_on(rig, path, scene)
 
 
 def anim_files(ob):
@@ -387,12 +451,19 @@ class RF2_OT_play_action(Operator):
     """Show this animation on the skeleton and play it"""
     bl_idname = "object.rf2_play_action"
     bl_label = "Play"
-    action: StringProperty()
+    anm: StringProperty()
 
     def execute(self, context):
         rig, mesh = _target(context)
-        act = bpy.data.actions.get(self.action)
-        if rig is None or act is None:
+        if rig is None:
+            return {"CANCELLED"}
+        try:
+            act = resolve_action(rig, mesh, self.anm, context.scene)
+        except (ValueError, OSError, struct.error) as ex:
+            self.report({"WARNING"}, "%s: %s" % (self.anm, ex))
+            return {"CANCELLED"}
+        if act is None:
+            self.report({"WARNING"}, "%s not found - load it with 'Load ANM'" % self.anm)
             return {"CANCELLED"}
         ad = rig.animation_data or rig.animation_data_create()
         ad.action = act
@@ -425,25 +496,21 @@ class OBJECT_PT_rf2_animation(Panel):
             return
         l.label(text="Skeleton: %s (%d bones)" % (rig.name, len(rig.data.bones)), icon="ARMATURE_DATA")
         cur = rig.animation_data.action if rig.animation_data else None
-        skel = rig.get("rf2_skeleton")
-        names = {fn.lower() for fn in anim_files(mesh)}
-        names |= {n.lower() for n in str(mesh.get("rf2_extra_anims", "")).split("\n") if n}
-        acts, seen = [], set()
-        for a in sorted(bpy.data.actions, key=lambda a: a.get("rf2_anm", a.name).lower()):
-            anm = a.get("rf2_anm", "").lower()
-            if not anm or anm in seen:
-                continue
-            if a == cur or (a.get("rf2_skeleton") == skel and anm in names):
-                acts.append(a)
-                seen.add(anm)
+        cur_anm = cur.get("rf2_anm", "").lower() if cur is not None else ""
+        names = []
+        for fn in anim_files(mesh) + [n for n in str(mesh.get("rf2_extra_anims", "")).split("\n") if n]:
+            if fn.lower() not in (n.lower() for n in names):
+                names.append(fn)
+        if cur_anm and cur_anm not in (n.lower() for n in names):
+            names.append(cur.get("rf2_anm"))
         col = l.column(align=True)
-        for a in acts:
+        for fn in names:
             row = col.row(align=True)
-            row.label(text=a.get("rf2_anm", a.name), icon="ACTION" if a == cur else "BLANK1")
+            row.label(text=fn, icon="ACTION" if fn.lower() == cur_anm else "BLANK1")
             op = row.operator(RF2_OT_play_action.bl_idname, text="", icon="PLAY")
-            op.action = a.name
-        if not acts:
-            col.label(text="No animation loaded")
+            op.anm = fn
+        if not names:
+            col.label(text="No animation")
         l.operator(RF2_OT_load_anm.bl_idname, icon="IMPORT")
         l.label(text="Move the skeleton (or the mesh) - the export keeps the bind pose", icon="INFO")
 
