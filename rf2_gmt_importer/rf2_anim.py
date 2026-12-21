@@ -45,7 +45,8 @@ def read_anm(path):
         keys = np.frombuffer(b, "<f4", n * KEY_FLOATS, o + 72).reshape(n, KEY_FLOATS).astype(np.float64)
         bones.append({"name": bname, "parent": par, "index": idx, "keys": keys})
         o += 72 + n * 44
-    return {"name": name, "type": typ, "fps": fps or 30.0, "duration": dur, "count": cnt, "bones": bones}
+    return {"name": name, "type": typ, "fps": fps or 30.0, "duration": dur, "count": cnt, "bones": bones,
+            "signature": bytes(b[:16])}
 
 
 # ---------------------------------------------------------------------------
@@ -92,8 +93,24 @@ def _key_matrix(k):
     return _SW @ D @ _SW
 
 
-def build_armature(context, mesh_ob, collection=None, scale=1.0):
-    """Create an armature for a skinned GMT object and bind the mesh to it. Returns the armature."""
+def anm_parents(anm, gmt_names):
+    """Hierarchy for the GMT bones from an ANM (names matched case-insensitively): bone -> the
+    nearest ancestor that is a GMT bone, or None."""
+    by_low = {n.lower(): n for n in gmt_names}
+    par = {b["name"].lower(): b["parent"].lower() for b in anm["bones"]}
+    out = {}
+    for n in gmt_names:
+        p, seen = par.get(n.lower()), set()
+        while p and p not in by_low and p not in seen:
+            seen.add(p)
+            p = par.get(p)
+        out[n] = by_low.get(p) if p else None
+    return out
+
+
+def build_armature(context, mesh_ob, collection=None, scale=1.0, parents=None):
+    """Create an armature for a skinned GMT object and bind the mesh to it. Returns the armature.
+    parents: {bone: parent bone} (from an ANM) so that posing a bone moves its children."""
     import base64
     table = base64.b64decode(mesh_ob["gmt_bones"])
     frames = bone_frames(table, scale)
@@ -122,6 +139,10 @@ def build_armature(context, mesh_ob, collection=None, scale=1.0):
         eb.matrix = Matrix(rest.tolist())
         eb.length = length
         eb.use_deform = True
+    for name, par in (parents or {}).items():
+        if par and name in arm.edit_bones and par in arm.edit_bones and par != name:
+            arm.edit_bones[name].parent = arm.edit_bones[par]
+            arm.edit_bones[name].use_connect = False
     bpy.ops.object.mode_set(mode="OBJECT")
     for pb in rig.pose.bones:
         pb.rotation_mode = "QUATERNION"
@@ -163,26 +184,78 @@ def mesh_of(rig):
 # ANM -> Action
 # ---------------------------------------------------------------------------
 
-def anm_to_action(anm, bone_table, action_name, scene_fps, scale=1.0):
-    """Build an Action with location/rotation keys for the bones of the GMT."""
+def _sample_keys(keys, times):
+    """Interpolate ANM keys (translation linear, rotation normalised lerp) at the given times."""
+    kt = keys[:, 0]
+    out = np.zeros((len(times), keys.shape[1]))
+    out[:, 0] = times
+    for c in (1, 2, 3, 4, 5, 6):
+        out[:, c] = np.interp(times, kt, keys[:, c])
+    q = keys[:, 7:11].copy()
+    for i in range(1, len(q)):                     # continuous hemisphere
+        if np.dot(q[i - 1], q[i]) < 0:
+            q[i] = -q[i]
+    for c in range(4):
+        out[:, 7 + c] = np.interp(times, kt, q[:, c])
+    n = np.linalg.norm(out[:, 7:11], axis=1, keepdims=True)
+    out[:, 7:11] /= np.where(n > 1e-12, n, 1.0)
+    return out
+
+
+def anm_to_action(anm, bone_table, action_name, scene_fps, scale=1.0, rig=None):
+    """Build an Action with location/rotation keys for the bones of the GMT. With a rig whose
+    bones are parented, every key is made relative to the posed parent."""
     frames = {n.lower(): (n, rest, K, Ki) for n, rest, K, Ki in bone_frames(bone_table, scale)}
     act = bpy.data.actions.new(action_name)
-    data, last = [], 1.0
+    tracks = {}
     for b in anm["bones"]:
         fr = frames.get(b["name"].lower())
-        if fr is None or not len(b["keys"]):
-            continue
-        name, rest, K, Ki = fr
-        keys = b["keys"]
-        t = 1.0 + keys[:, 0] * scene_fps
-        last = max(last, float(t[-1]))
-        loc = np.zeros((len(keys), 3))
-        rot = np.zeros((len(keys), 4))
-        prev = None
-        for i, k in enumerate(keys):
+        if fr is not None and len(b["keys"]):
+            tracks[fr[0]] = (fr, b["keys"])
+    rest = {}
+    parent = {}
+    if rig is not None:
+        for bn in rig.data.bones:
+            rest[bn.name] = np.array(bn.matrix_local)
+            parent[bn.name] = bn.parent.name if bn.parent else None
+    data, last = [], 1.0
+
+    def posed(name, times):
+        """Armature-space pose matrices of a bone at the given times (identity motion if the ANM
+        has no keys for it)."""
+        fr, keys = tracks.get(name, (frames.get(name.lower()), None))
+        n_, R, K, Ki = fr
+        Rb = rest.get(name, R)
+        if keys is None:
+            return [Rb.copy() for _ in times]
+        ks = _sample_keys(keys, times)
+        out = []
+        for k in ks:
             B = K @ _key_matrix(k) @ Ki
             B[:3, 3] *= scale
-            m = Matrix(B.tolist())
+            out.append(Rb @ B)
+        return out
+
+    for name, (fr, keys) in tracks.items():
+        times = keys[:, 0]
+        t = 1.0 + times * scene_fps
+        last = max(last, float(t[-1]))
+        P = posed(name, times)
+        par = parent.get(name)
+        if par is not None:
+            Pp = posed(par, times)
+            Rc, Rp = rest[name], rest[par]
+            L = np.linalg.inv(Rc) @ Rp
+            basis = [L @ np.linalg.inv(pp) @ pc for pp, pc in zip(Pp, P)]
+        else:
+            Rc = rest.get(name, fr[1])
+            Rci = np.linalg.inv(Rc)
+            basis = [Rci @ pc for pc in P]
+        loc = np.zeros((len(times), 3))
+        rot = np.zeros((len(times), 4))
+        prev = None
+        for i, Bm in enumerate(basis):
+            m = Matrix(Bm.tolist())
             q = m.to_quaternion()
             if prev is not None and prev.dot(q) < 0:   # keep quaternions continuous
                 q.negate()
@@ -216,14 +289,17 @@ def assign_action(rig, act, data):
                 fc.update()
 
 
-def skeleton_key(bone_table, scale=1.0):
+def skeleton_key(bone_table, scale=1.0, rig=None):
     """Two skeletons can share an Action when every bone has the same name, scale and mirroring
     (the Action holds bone-local keys; where a bone stands does not matter)."""
     import hashlib
     parts = []
     for name, rest, K, Ki in bone_frames(bone_table, scale):
         # exact names: Action channels address pose bones by their case-sensitive name
-        parts.append("%s:%.4f:%.4f:%.4f" % (name, K[0, 0], K[1, 1], K[2, 2]))
+        par = ""
+        if rig is not None and name in rig.data.bones and rig.data.bones[name].parent:
+            par = rig.data.bones[name].parent.name          # keys are relative to the parent
+        parts.append("%s:%.4f:%.4f:%.4f>%s" % (name, K[0, 0], K[1, 1], K[2, 2], par))
     return hashlib.md5("|".join(sorted(parts)).encode()).hexdigest()[:16]
 
 
@@ -243,14 +319,14 @@ def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
     if mesh is None or not mesh.get("gmt_bones"):
         raise ValueError("%s has no animated rF2 mesh" % rig.name)
     table = base64.b64decode(mesh["gmt_bones"])
-    skel = skeleton_key(table, scale)
+    skel = skeleton_key(table, scale, rig)
     rig["rf2_skeleton"] = skel
     fps = scene.render.fps / (scene.render.fps_base or 1.0)
     act = _find_action(os.path.basename(path), skel, {b.name for b in rig.data.bones})
     if act is None:
         anm = read_anm(path)
         name = os.path.splitext(os.path.basename(path))[0]
-        act, data, last = anm_to_action(anm, table, name, fps, scale)
+        act, data, last = anm_to_action(anm, table, name, fps, scale, rig)
         act.use_fake_user = True
         act.use_frame_range = True
         act.frame_start, act.frame_end = 1.0, max(2.0, last)
@@ -287,7 +363,7 @@ def rig_skeleton(rig, mesh):
     may have been made with a different rule."""
     import base64
     if mesh is not None and mesh.get("gmt_bones"):
-        return skeleton_key(base64.b64decode(mesh["gmt_bones"]))
+        return skeleton_key(base64.b64decode(mesh["gmt_bones"]), rig=rig)
     return rig.get("rf2_skeleton")
 
 
@@ -323,6 +399,95 @@ def resolve_action(rig, mesh, anm_name, scene):
     if path is None:
         return None
     return load_anm_on(rig, path, scene)
+
+
+def write_anm(path, anm):
+    """Write an ANM dict (as read_anm returns it, plus 'signature')."""
+    out = bytearray()
+    out += anm.get("signature") or G.SIGNATURE
+    out += anm.get("name", "").encode("latin-1", "replace")[:63].ljust(64, b"\0")
+    out += struct.pack("<IffI", int(anm.get("type", 1)), float(anm.get("fps", 30.0)),
+                       float(anm.get("duration", 0.0)), int(anm.get("count", len(anm["bones"]))))
+    for b in anm["bones"]:
+        out += b["name"].encode("latin-1", "replace")[:31].ljust(32, b"\0")
+        out += b["parent"].encode("latin-1", "replace")[:31].ljust(32, b"\0")
+        keys = np.asarray(b["keys"], dtype="<f4").reshape(-1, KEY_FLOATS)
+        out += struct.pack("<II", int(b.get("index", 0)), len(keys))
+        out += keys.tobytes()
+    with open(path, "wb") as fh:
+        fh.write(bytes(out))
+
+
+def _delta_to_key(Dbl, scale):
+    """Bone-local delta (Blender axes, column vectors) -> ANM key columns 1..10."""
+    Dc = _SW @ Dbl @ _SW
+    t = Dc[:3, 3] / (scale or 1.0)
+    R = Dc[:3, :3].T
+    U, _, Vt = np.linalg.svd(R)                       # clean up rounding
+    R = U @ Vt
+    q = Matrix(R.tolist()).to_quaternion()
+    return [t[0], t[1], t[2], 0.0, 0.0, 0.0, q.x, q.y, q.z, q.w]
+
+
+def action_to_anm(context, rig, mesh, act, scale=1.0, template=None):
+    """Sample an Action frame by frame and return an ANM dict. template: the original ANM (its
+    header and the bones that are not in the GMT are kept)."""
+    import base64
+    scene = context.scene
+    table = base64.b64decode(mesh["gmt_bones"])
+    frames = bone_frames(table, scale)
+    fps = scene.render.fps / (scene.render.fps_base or 1.0)
+    f0, f1 = int(round(act.frame_range[0])), int(round(act.frame_range[1]))
+    if f1 <= f0:
+        f1 = f0 + 1
+    ad = rig.animation_data or rig.animation_data_create()
+    saved = (ad.action, ad.action_slot, scene.frame_current, rig.data.pose_position)
+    ad.action = act
+    if len(act.slots):
+        ad.action_slot = act.slots[0]
+    rig.data.pose_position = "POSE"
+    keys = {n: [] for n, _r, _k, _ki in frames}
+    try:
+        for f in range(f0, f1 + 1):
+            scene.frame_set(f)
+            t = (f - f0) / fps
+            for name, R, K, Ki in frames:
+                pb = rig.pose.bones.get(name)
+                if pb is None:
+                    keys[name].append([t, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+                    continue
+                Rb = np.array(pb.bone.matrix_local)
+                B = np.linalg.inv(Rb) @ np.array(pb.matrix)
+                keys[name].append([t] + _delta_to_key(Ki @ B @ K, scale))
+    finally:
+        ad.action, ad.action_slot = saved[0], saved[1]
+        rig.data.pose_position = saved[3]
+        scene.frame_set(saved[2])
+    n = f1 - f0 + 1
+    tmpl = {b["name"].lower(): b for b in (template or {}).get("bones", [])}
+    names = [fr[0] for fr in frames]
+    bones = []
+    order = [b["name"] for b in template["bones"]] if template else names
+    gmt_low = {nm.lower(): nm for nm in names}
+    for i, bn in enumerate(order):
+        g = gmt_low.get(bn.lower())
+        if g is None:                       # not in the GMT: kept as it was
+            bones.append(dict(tmpl[bn.lower()]))
+            continue
+        src = tmpl.get(bn.lower())
+        pb = rig.data.bones.get(g)
+        parent = src["parent"] if src else (pb.parent.name if pb is not None and pb.parent else "SCENE ROOT")
+        bones.append({"name": bn, "parent": parent, "index": src["index"] if src else names.index(g),
+                      "keys": np.array(keys[g])})
+    if template:
+        for g in names:                     # GMT bones the template did not have
+            if g.lower() not in tmpl:
+                bones.append({"name": g, "parent": "SCENE ROOT", "index": names.index(g),
+                              "keys": np.array(keys[g])})
+    head = template or {}
+    return {"signature": head.get("signature"), "name": act.get("rf2_anm_name") or head.get("name") or act.name,
+            "type": head.get("type", 1), "fps": head.get("fps", 30.0) or 30.0, "duration": n / fps,
+            "count": max(head.get("count", 0), len(bones)) if template else len(bones), "bones": bones}
 
 
 def anim_files(ob):
@@ -509,8 +674,127 @@ class OBJECT_PT_rf2_animation(Panel):
             op.anm = fn
         if not names:
             col.label(text="No animation")
-        l.operator(RF2_OT_load_anm.bl_idname, icon="IMPORT")
+        row = l.row(align=True)
+        row.operator(RF2_OT_load_anm.bl_idname, icon="IMPORT")
+        row.operator(RF2_OT_new_animation.bl_idname, icon="ADD")
+        row.operator(RF2_OT_export_anm.bl_idname, icon="EXPORT")
         l.label(text="Move the skeleton (or the mesh) - the export keeps the bind pose", icon="INFO")
 
 
-classes = (RF2_OT_add_skeleton, RF2_OT_load_anm, RF2_OT_play_action, OBJECT_PT_rf2_animation)
+def _safe_file_name(name):
+    import re
+    stem = re.sub(r"[^A-Za-z0-9_\-]+", "_", name).strip("_") or "ANIM"
+    return stem.upper() + ".ANM"
+
+
+def add_anim_line(mesh, file_name):
+    lines = [l for l in str(mesh.get("scn_anims", "")).split("\n") if l.strip()]
+    have = {p.split("=", 1)[1].strip().lower() for l in lines for p in l.split()
+            if p.lower().startswith("animfile=")}
+    if file_name.lower() in have:
+        return False
+    lines.append("AnimFile=%s AutoStart=(0)" % file_name)
+    mesh["scn_anims"] = "\n".join(lines)
+    return True
+
+
+class RF2_OT_new_animation(Operator):
+    """Start a new animation for this skeleton: a copy of the one shown (to change it) or an empty
+    one (the bind pose)"""
+    bl_idname = "object.rf2_new_animation"
+    bl_label = "New Animation"
+    bl_options = {"REGISTER", "UNDO"}
+    name: StringProperty(name="Name", default="MY_ANIM")
+    copy_current: bpy.props.BoolProperty(name="Copy the current animation", default=True)
+
+    @classmethod
+    def poll(cls, context):
+        rig, mesh = _target(context)
+        return rig is not None
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        rig, mesh = _target(context)
+        ad = rig.animation_data or rig.animation_data_create()
+        cur = ad.action
+        if self.copy_current and cur is not None:
+            act = cur.copy()
+            act.name = self.name
+        else:
+            act = bpy.data.actions.new(self.name)
+            act.use_frame_range = True
+            act.frame_start, act.frame_end = 1.0, 60.0
+        for k in ("rf2_anm", "rf2_anm_path", "rf2_anm_name"):
+            if k in act:
+                del act[k]
+        if cur is not None and cur.get("rf2_anm_path"):
+            act["rf2_template"] = cur["rf2_anm_path"]     # header and extra bones for the export
+        act.use_fake_user = True
+        ad.action = act
+        if len(act.slots):
+            ad.action_slot = act.slots[0]
+        context.view_layer.objects.active = rig
+        self.report({"INFO"}, "Animation '%s' - pose the bones and insert keyframes (I), then Export ANM"
+                    % act.name)
+        return {"FINISHED"}
+
+
+class RF2_OT_export_anm(Operator):
+    """Write the animation shown on this skeleton as an rFactor 2 ANM file"""
+    bl_idname = "object.rf2_export_anm"
+    bl_label = "Export ANM"
+    bl_options = {"REGISTER"}
+    filepath: StringProperty(subtype="FILE_PATH")
+    filter_glob: StringProperty(default="*.anm;*.ANM", options={"HIDDEN"})
+    add_to_scn: bpy.props.BoolProperty(
+        name="Add to the instance (AnimFile=)", default=True,
+        description="Reference the new ANM in the object's SCN instance, written on the next SCN export")
+
+    @classmethod
+    def poll(cls, context):
+        rig, mesh = _target(context)
+        return rig is not None and mesh is not None and rig.animation_data and rig.animation_data.action
+
+    def invoke(self, context, event):
+        rig, mesh = _target(context)
+        act = rig.animation_data.action
+        src = act.get("rf2_anm_path") or act.get("rf2_template") or ""
+        folder = os.path.dirname(src) if src else bpy.path.abspath("//")
+        self.filepath = os.path.join(folder, _safe_file_name(act.name))
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        rig, mesh = _target(context)
+        act = rig.animation_data.action
+        path = self.filepath
+        if not path.lower().endswith(".anm"):
+            path += ".ANM"
+        tpath = act.get("rf2_anm_path") or act.get("rf2_template")
+        template = None
+        if tpath and os.path.isfile(tpath):
+            try:
+                template = read_anm(tpath)
+            except (ValueError, OSError, struct.error):
+                template = None
+        anm = action_to_anm(context, rig, mesh, act, template=template)
+        anm["name"] = os.path.splitext(os.path.basename(path))[0]
+        if os.path.isfile(path):
+            import shutil
+            shutil.copy2(path, path + ".bak")
+        write_anm(path, anm)
+        fn = os.path.basename(path)
+        act["rf2_anm"] = fn
+        act["rf2_anm_path"] = os.path.abspath(path)
+        act["rf2_skeleton"] = rig_skeleton(rig, mesh)
+        added = self.add_to_scn and add_anim_line(mesh, fn)
+        self.report({"INFO"}, "Written %s (%d frames)%s" % (
+            fn, len(anm["bones"][0]["keys"]) if anm["bones"] else 0,
+            " - added to the instance" if added else ""))
+        return {"FINISHED"}
+
+
+classes = (RF2_OT_add_skeleton, RF2_OT_load_anm, RF2_OT_play_action, RF2_OT_new_animation,
+           RF2_OT_export_anm, OBJECT_PT_rf2_animation)

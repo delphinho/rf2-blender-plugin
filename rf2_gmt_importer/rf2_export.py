@@ -589,7 +589,7 @@ def build_scn(scene, plans_all, plans_scope, remove_deleted=False):
     if text is None:
         return None, "no SCN imported in this scene"
     spans = {s.name.lower(): s for s in rf2_scn.parse_spans(text)}
-    changes, renames, blocks = {}, {}, []
+    changes, renames, blocks, add_lines = {}, {}, [], {}
     for p in plans_all:
         if p.is_new or not p.orig_instance:
             continue
@@ -612,6 +612,12 @@ def build_scn(scene, plans_all, plans_scope, remove_deleted=False):
             kv["MeshFile"] = p.gmt_file
         if kv:
             changes[p.orig_instance] = kv
+        have = {al.split()[0].split("=", 1)[1].strip().lower() for al in rf2_scn.anim_lines(text, span)}
+        new_anims = [al for al in _anim_lines(p.ob)
+                     if al.split()[0].lower().startswith("animfile=")
+                     and al.split()[0].split("=", 1)[1].strip().lower() not in have]
+        if new_anims:
+            add_lines[p.orig_instance] = new_anims
         if p.instance.lower() != p.orig_instance.lower():
             renames[p.orig_instance] = p.instance
     merged = False
@@ -634,7 +640,7 @@ def build_scn(scene, plans_all, plans_scope, remove_deleted=False):
         for n in str(scene.get("rf2_imported_instances", "")).split("\n"):
             if n and n.lower() not in kept:
                 remove.add(n)
-    new_text, stats = rf2_scn.patch_scn(text, changes, blocks, remove, renames)
+    new_text, stats = rf2_scn.patch_scn(text, changes, blocks, remove, renames, add_lines)
     if new_text is not None:
         stats["paths"] = added_paths
         stats["orphans"] = [p.ob.name for p in plans_all

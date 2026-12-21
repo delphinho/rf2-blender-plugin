@@ -784,8 +784,19 @@ def _add_rigs(op, context, objs, anm_finder, opts):
     for ob in objs:
         if not ob.get("gmt_bones") or rf2_anim.rig_of(ob) is not None:
             continue
+        parents = None
+        for fn in rf2_anim.anim_files(ob):
+            path = anm_finder.find(fn) if anm_finder else None
+            if path:
+                try:
+                    import base64
+                    names = gmt_format.bone_names(base64.b64decode(ob["gmt_bones"]))
+                    parents = rf2_anim.anm_parents(rf2_anim.read_anm(path), names)
+                except (ValueError, OSError, struct_error):
+                    parents = None
+                break
         try:
-            rig = rf2_anim.build_armature(context, ob, scale=opts.scale)
+            rig = rf2_anim.build_armature(context, ob, scale=opts.scale, parents=parents)
         except (ValueError, RuntimeError) as ex:
             failed.append("%s: %s" % (ob.name, ex))
             continue

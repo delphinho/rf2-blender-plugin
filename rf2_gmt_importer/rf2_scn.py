@@ -147,7 +147,7 @@ def make_instance_block(name, props, newline="\r\n", indent="\t", extra_lines=()
     return "Instance=%s%s{%s%s%s %s%s}%s" % (name, newline, newline, indent, line, newline, extra, newline)
 
 
-def patch_scn(text, changes=None, new_blocks=None, remove=None, renames=None):
+def patch_scn(text, changes=None, new_blocks=None, remove=None, renames=None, add_lines=None):
     """changes: {instance_name: {key: new_value}} (names = names in the current text);
     new_blocks: list of str; remove: set of names; renames: {old_name: new_name} - renames the
     Instance and every IncludeIns/ExcludeIns/TrackingIns reference. Returns (new_text, stats)."""
@@ -194,6 +194,13 @@ def patch_scn(text, changes=None, new_blocks=None, remove=None, renames=None):
             edits.append((ls, ls, inst.indent + " ".join(inserts) + " " + newline))
             touched = True
         stats["changed"] += touched
+    for name, lines in (add_lines or {}).items():
+        inst = by_name.get(name.lower())
+        if inst is None or not lines:
+            continue
+        ls = _line_start(text, inst.close)
+        edits.append((ls, ls, "".join(inst.indent + l + newline for l in lines)))
+        stats["changed"] += 1
     for inst in insts:
         if inst.name.lower() in remove:
             a = _line_start(text, inst.start)
