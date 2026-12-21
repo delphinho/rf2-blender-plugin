@@ -1,12 +1,6 @@
 # Changelog
 
-## 1.4.0 – 2026-12-19
-- Import: "Merge Vertices" (on by default) welds vertices by position; double sided cards keep separate sides, normals stay per corner
-- Alpha cutout: chroma key flag read from GMT and JSON, preview mask, toggle in the material panel that updates JSON and GMT
-- Moveable objects: LOD In, pivot and origin from the GMT header are imported and written on export
-- Preview: BC5 normal maps get their Z channel reconstructed; roughness from albedo alpha where the shader packs it there
-- Shader knowledge: slot table for L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2IBLROAD, L2IBLCURB, L2IBLTERRAIN; map flags follow texture assignment; removed slots become stubs; `_DEFTEX` defaults are not reported as missing
-- New neutral L2IBLCURB template
+## 1.4.1 – 2026-12-21
 - Animated (skinned) GMTs: bone table, per-section bone palettes and vertex weights are read and written (before, exporting such an object lost its animation data). Weights become vertex groups; moving, rotating or copying the object moves the bind pose, so the ANM files keep working
 - SCN: all `AnimFile=` lines of an instance are kept for copies; a moved linked copy (Alt+D) gets its own GMT instead of sharing one that is in the wrong place
 - Shader table checked against more real material files: L2IBLSTANDARD emissive slot number fixed, L2IBLSTANDARDBLEND slots confirmed, engine slots planarMapper/sBlurredRefTexture, older shaders L2DASHBOARD, L2HIGHLUMSUN, L2MULTIGRASS, L2TRACKSIDELIVETVMONITOR (with neutral templates); templates gained missing flags, parameters and UV scales
@@ -14,6 +8,14 @@
 - SearchPath folders are matched case-insensitively (Linux/macOS)
 - Import a second SCN into the same scene ("Add to Current SCN"): its objects are exported into the scene's SCN as new instances, its SearchPath/MaterialPath lines are added. Before, the second import replaced the first SCN and its objects were silently left out of the export
 - Export warns about objects whose instance is not in the scene's SCN
+
+## 1.4.0 – 2026-12-19
+- Import: "Merge Vertices" (on by default) welds vertices by position; double sided cards keep separate sides, normals stay per corner
+- Alpha cutout: chroma key flag read from GMT and JSON, preview mask, toggle in the material panel that updates JSON and GMT
+- Moveable objects: LOD In, pivot and origin from the GMT header are imported and written on export
+- Preview: BC5 normal maps get their Z channel reconstructed; roughness from albedo alpha where the shader packs it there
+- Shader knowledge: slot table for L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2IBLROAD, L2IBLCURB, L2IBLTERRAIN; map flags follow texture assignment; removed slots become stubs; `_DEFTEX` defaults are not reported as missing
+- New neutral L2IBLCURB template
 
 ## 1.3.0 – 2026-12-19
 - Material JSON: lossless storage, editor panel for all fields, shader switching, texture slots, JSON export in rF2 Material Editor format

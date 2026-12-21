@@ -4,7 +4,7 @@
 bl_info = {
     "name": "rFactor 2 GMT Import/Export",
     "author": "Claude",
-    "version": (1, 4, 0),
+    "version": (1, 4, 1),
     "blender": (4, 2, 0),
     "location": "File > Import/Export > rFactor 2",
     "description": "Import/export rFactor 2 GMT meshes, SCN scenes and material JSONs",
