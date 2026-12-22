@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 – 2026-12-22
+- New: import Assetto Corsa models (`.kn5`) with embedded textures and materials. Nodes animated in the track's `extension/ext_config.ini` (KSANIM animations, wind-driven rotors, scrolled rotor discs) become skinned rF2 meshes with an armature and an ANM file; everything else becomes ordinary meshes
+- GMT export: animated meshes can carry a box of their whole motion (`rf2_anim_bounds`), so objects that travel far from the bind pose are not culled
+
 ## 1.4.1 – 2026-12-21
 - Import a second SCN into the same scene ("Add to Current SCN"): its objects are exported into the scene's SCN as new instances, its SearchPath/MaterialPath lines are added. Before, the second import replaced the first SCN and its objects were silently left out of the export
 - Export warns about objects whose instance is not in the scene's SCN

@@ -28,6 +28,9 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - **Animated (skinned) meshes** such as flags, marshals and crowds: bone weights become vertex groups, the bone table is kept. Move, rotate or copy the object and export: the bind pose moves with it, so the existing ANM files keep working. All `AnimFile=` lines of an instance are kept, also for copies.
 - **Skeleton + Animations** (on by default): animated meshes get an armature (bone hierarchy taken from their ANM), and the ANM files of their SCN instance are loaded as Actions. Press Space to play. Object Properties → *rFactor 2 Animation* lists the animations with a play button each and loads further ANM files. The export always writes the bind pose, whatever frame is shown.
 - **Own animations**: *New Animation* copies the animation shown (or starts from the bind pose); pose the bones, insert keyframes, then *Export ANM* writes an rF2 ANM (30 keys per second of scene time) and adds `AnimFile=` to the object's instance, written on the next SCN export. Header and helper bones of the original ANM are kept.
+- *File → Import → Assetto Corsa Model for rFactor 2 (.kn5)*: meshes, embedded textures and materials (as L2IBLSTANDARD JSONs, with blending or alpha cutout). Textures (`MAPs`) and animations (`ANIMs`) are written to a folder `rf2_<name>` next to the KN5, or to the folder chosen in the dialog; copy them to your track. Coordinates are kept, so an object ends up in the same place as in the original track.
+  - Animations are found through the track's `extension/ext_config.ini` (Custom Shaders Patch): an animated node with everything below it becomes one skinned mesh, each moving part a bone, resampled to 30 keys per second.
+  - Rotors that AC turns with the wind get a fixed speed (*Rotor Speed*).
 
 ### Editing
 - **Material Properties → rFactor 2 Material (JSON)**: shader, textures per slot, UV channel per map (`UV_A`–`UV_D`, `WorldPlanar`), UV scale, all parameters, blend modes and flags. Also: switch shader, add/remove slots, create/load/revert JSON.
@@ -51,6 +54,7 @@ The baseline for "Only Modified" is stored in the .blend file. It is the state a
 Material JSONs are only written for materials that have one (imported from the MaterialPath or created in the panel). An unchanged JSON is never rewritten in place.
 
 ## Limitations
+- KN5 import: encrypted files, skinned KN5 meshes, path animations (`MOVE_ALONG`), wind vanes, shader-animated cloth, sounds and lights are not converted. Only import content you have the rights to use.
 - ANM export writes translation and rotation per bone; bone scale is not part of the format. Only the bones of the GMT can be animated.
 - Do not enable another add-on that also registers rFactor 2 material properties at the same time.
 - Max. **65,535 vertices per GMT** (16-bit indices in the format).
@@ -77,6 +81,7 @@ They read the files, rewrite them in memory and compare the result with the orig
 | `rf2_scn.py` | lossless SCN patcher |
 | `rf2_matjson.py` | JSON storage, editor panel, shader switching |
 | `rf2_jsonfmt.py` | JSON writer in rF2 Material Editor format |
+| `ac_kn5.py`, `ac_convert.py`, `ac_import.py` | KN5/KSANIM readers, conversion to bones and ANM keys, import operator |
 | `rf2_materials.py` | preview nodes from JSON |
 
 ## License

@@ -556,9 +556,11 @@ def weights_to_skin(idx, w):
 
 
 def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
-                    pivot=(0.0, 0.0, 0.0), origin=(0.0, 0.0, 0.0), flags=None, bone_table=b""):
+                    pivot=(0.0, 0.0, 0.0), origin=(0.0, 0.0, 0.0), flags=None, bone_table=b"",
+                    bounds=None):
     """Assemble a complete GMT file. All geometry must already be in GMT space (relative to
-    origin + pivot for moveable objects)."""
+    origin + pivot for moveable objects). bounds: (min, max) the header box must at least cover -
+    for animated meshes that travel far from their bind pose, so they are not culled."""
     ns = len(sections)
     if ns == 0:
         raise GMTError("nothing to write")
@@ -582,6 +584,9 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
     pos = verts["pos"].astype(np.float32)
     pmin = pos.min(0).astype(np.float64)
     pmax = pos.max(0).astype(np.float64)
+    if bounds is not None:
+        pmin = np.minimum(pmin, np.asarray(bounds[0], np.float64))
+        pmax = np.maximum(pmax, np.asarray(bounds[1], np.float64))
     center = ((pmin + pmax) / 2.0).astype(np.float32)
     radius = np.float32(np.linalg.norm(pmax - pmin) / 2.0)
 

@@ -20,7 +20,7 @@ from bpy.props import BoolProperty, CollectionProperty, FloatProperty, StringPro
 from bpy.types import Operator, OperatorFileListElement
 from bpy_extras.io_utils import ImportHelper
 
-from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim
+from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, ac_import
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 
@@ -859,6 +859,7 @@ def menu_object(self, context):
 def menu_import(self, context):
     self.layout.operator(IMPORT_OT_rf2_gmt.bl_idname, text="rFactor 2 GMT (.gmt)")
     self.layout.operator(IMPORT_OT_rf2_scn.bl_idname, text="rFactor 2 Scene (.scn)")
+    self.layout.operator(ac_import.IMPORT_OT_ac_kn5.bl_idname, text="Assetto Corsa Model for rFactor 2 (.kn5)")
 
 
 class IO_FH_rf2_gmt(bpy.types.FileHandler):
@@ -875,7 +876,7 @@ class IO_FH_rf2_gmt(bpy.types.FileHandler):
 classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IO_FH_rf2_gmt,
            rf2_export.EXPORT_OT_rf2_gmt, rf2_export.OBJECT_OT_rf2_reset_tracking,
            rf2_export.OBJECT_OT_rf2_select_modified, rf2_export.OBJECT_OT_rf2_scn_prop_add,
-           rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes
+           rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes + ac_import.classes
 
 
 def register():

@@ -370,6 +370,19 @@ def store_material_block(mat, raw):
 # export
 # ---------------------------------------------------------------------------
 
+def _anim_bounds(ob, relative):
+    """GMT space box an animated mesh moves in (custom property rf2_anim_bounds, object space)."""
+    b = ob.get("rf2_anim_bounds")
+    if b is None or len(b) != 6 or not ob.get("gmt_bones"):
+        return None
+    c = np.array([(b[i], b[1 + j], b[2 + k], 1.0) for i in (0, 3) for j in (0, 3) for k in (0, 3)])
+    mw = np.array(ob.matrix_world)
+    if relative:
+        mw[:3, 3] = 0.0
+    p = _to_gmt((c @ mw.T)[:, :3])
+    return p.min(0), p.max(0)
+
+
 def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
     relative = is_relative(ob)
     sections, slots = object_to_sections(ob, depsgraph, apply_modifiers, relative)
@@ -398,7 +411,7 @@ def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
     if ob.get("gmt_bones"):
         bones = G.transform_bone_table(base64.b64decode(ob["gmt_bones"]), bone_transform(ob, relative))
     data = G.write_gmt_bytes(name, sections, blocks, lod, float(ob.get("gmt_lod_in", 0.0) or 0.0),
-                             pivot, origin, bone_table=bones)
+                             pivot, origin, bone_table=bones, bounds=_anim_bounds(ob, relative))
     with open(path, "wb") as fh:
         fh.write(data)
     return sum(len(s.vertices) for s in sections), sum(len(s.indices) for s in sections)
