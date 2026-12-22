@@ -115,13 +115,15 @@ class _Builder:
     def add(self, gm, mat_ids, collection, name):
         missing = set()
         ob = self.build_object(gm, name, self.context, collection, self.finder, self.cache, self.opts, missing)
-        for slot, i in zip(ob.material_slots, mat_ids):
+        # by name: build_object only makes slots for the materials that are used
+        ids = {g.name: i for g, i in zip(gm.materials, mat_ids)}
+        for slot in ob.material_slots:
             mat = slot.material
+            i = ids.get(mat.get("gmt_name", ""), -1) if mat is not None else -1
             if mat is None or mat.name in self.done or not 0 <= i < len(self.kn5.materials):
                 continue
             self.done[mat.name] = True
             m = self.kn5.materials[i]
-            mat["gmt_name"] = gm.materials[mat_ids.index(i)].name
             d = material_json(m, mat["gmt_name"], self.files)
             if is_cutout(m):
                 MJ.set_json_cutout(d, True)

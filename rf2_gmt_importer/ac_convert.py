@@ -58,11 +58,12 @@ def mesh_arrays(node):
     return pos, nrm, uv, tri
 
 
-def _plane(node):
-    """(centre, unit normal) of a flat mesh in its own space, or None if it is not flat."""
+def _disc(node):
+    """(centre, unit normal) of a flat, round mesh in its own space, else None (scrolled textures
+    are also used for flat things that must not turn, such as foam on water)."""
     c = node.pos.mean(0)
     _u, s, vt = np.linalg.svd(node.pos - c, full_matrices=False)
-    if s[1] < 1e-12 or s[2] / s[1] > 0.05:
+    if s[1] < 1e-12 or s[2] / s[1] > 0.05 or s[0] / s[1] > 1.2:
         return None
     return (node.pos.min(0) + node.pos.max(0)) / 2.0, vt[2]
 
@@ -98,7 +99,7 @@ def find_spins(root, specs, flows, materials):
         mname = materials[n.material]["name"].lower()
         if not any(fnmatch.fnmatchcase(mname, pat.lower()) for pat, _u, _v in flows):
             continue
-        pl = _plane(n)
+        pl = _disc(n)
         if pl is None:
             continue
         target = n.parent if n.parent is not None and len(n.parent.children) == 1 else n
