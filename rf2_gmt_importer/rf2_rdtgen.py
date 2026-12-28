@@ -57,6 +57,13 @@ _aiw_get, _aiw_set = _group_switch(lambda: [c for c in (AI.collection(),) if c])
 _cam_get, _cam_set = _group_switch(lambda: [c for c in (CAM.collection(),) if c])
 
 
+def _cut_style(self, context):
+    coll = AI.collection()
+    if coll is not None and AI.cut_track_object(coll) is not None:
+        with LN.object_mode(context):
+            AI.show_cut_track(context, coll, True)
+
+
 def _view(scene):
     return scene.view_settings
 
@@ -73,6 +80,9 @@ def set_game_colors(scene, on):
 
 
 class RF2TrackTools(PropertyGroup):
+    cut_style: EnumProperty(name="Cut Track", update=_cut_style, items=(
+        ("LINES", "Lines", "One line per waypoint from cut edge to cut edge, as in ModDev"),
+        ("AREAS", "Areas", "Coloured ground: white = legal, left side; blue = legal, right side; red = cut")))
     game_colors: BoolProperty(
         name="Unchanged Texture Colours", get=lambda s: s.id_data.view_settings.view_transform == "Standard",
         set=lambda s, v: set_game_colors(s.id_data, v),

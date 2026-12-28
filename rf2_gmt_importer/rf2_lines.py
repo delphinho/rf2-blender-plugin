@@ -53,6 +53,50 @@ def material(name, color):
     return m
 
 
+def area_material(name, color, alpha=0.5):
+    """See-through colour that does not depend on the light"""
+    m = bpy.data.materials.get(name)
+    if m is not None:
+        return m
+    m = material(name, color)
+    nt = m.node_tree
+    em = next(n for n in nt.nodes if n.type == "EMISSION")
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    mix, clear = nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix.inputs[0].default_value = alpha
+    nt.links.new(clear.outputs[0], mix.inputs[1])
+    nt.links.new(em.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs[0])
+    m.diffuse_color = tuple(color) + (alpha,)
+    if hasattr(m, "surface_render_method"):
+        m.surface_render_method = "BLENDED"
+    return m
+
+
+def ground(context):
+    """Function (x, y, z near the surface) -> height of the visible surface there, or None"""
+    from mathutils import Vector
+    scene, dg, down, skip = context.scene, context.evaluated_depsgraph_get(), Vector((0, 0, -1)), {}
+
+    def look(x, y, z, up=1.0, reach=4.0):
+        o = Vector((x, y, z + up))
+        for _ in range(12):
+            left = reach - (z + up - o.z)
+            if left <= 0:
+                return None
+            ok, loc, _n, _i, ob, _m = scene.ray_cast(dg, o, down, distance=left)
+            if not ok:
+                return None
+            k = skip.get(ob.name)
+            if k is None:
+                k = skip[ob.name] = is_helper(ob.original) or is_nonrender(ob.original)
+            if not k:
+                return loc.z
+            o.z = loc.z - 0.002
+        return None
+    return look
+
+
 def _group(name, zones):
     g = bpy.data.node_groups.get(name)
     if g is not None:

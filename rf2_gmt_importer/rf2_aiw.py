@@ -238,8 +238,8 @@ LINES = (            # key, name, colour, shown after import
     ("path2", "Path Right", (1.0, 0.45, 0.0), True),
     ("road_l", "Road Width Left", (1.0, 0.9, 0.1), True),
     ("road_r", "Road Width Right", (1.0, 0.9, 0.1), True),
-    ("cut_l", "Cut Corridor Left", (1.0, 0.03, 0.03), True),
-    ("cut_r", "Cut Corridor Right", (1.0, 0.03, 0.03), True),
+    ("cut_l", "Cut Corridor Left", (1.0, 0.03, 0.03), False),
+    ("cut_r", "Cut Corridor Right", (1.0, 0.03, 0.03), False),
     ("collision_l", "Collision Left", (0.6, 0.1, 0.9), False),
     ("collision_r", "Collision Right", (0.6, 0.1, 0.9), False),
 )
@@ -296,9 +296,90 @@ def build(context, path):
         LN.add_modifier(ob, LN.material("rF2 AIW " + name.rsplit(" L", 1)[0].rsplit(" R", 1)[0]
                                         if key[-2:] in ("_l", "_r") else "rF2 AIW " + name, color),
                         thickness=st.line_thickness, lift=LIFT[key.split("_")[0]])
-        if not show:
-            ob.hide_set(True)
+        ob.hide_viewport = not show
     return a
+
+
+# "Show Cut Track": areas in the colours of the rF2 editor
+CUT_AREAS = (("rF2 Cut Track Left", (0.95, 0.95, 0.95)), ("rF2 Cut Track Right", (0.05, 0.25, 1.0)),
+             ("rF2 Cut Track Illegal", (1.0, 0.03, 0.03)))
+
+
+def cut_track_object(coll=None):
+    coll = coll or collection()
+    return next((o for o in coll.objects if o.get("rf2_aiw_cut_track")), None) if coll else None
+
+
+def cut_track_mesh(context, a):
+    """Vertices (Blender axes), faces and area number per face: legal left and right of the waypoints up to the
+    cut line, illegal from there to the far line. The areas follow the visible ground."""
+    from .rf2_rdtgen import strands
+    look = LN.ground(context)
+    verts, faces, kinds = [], [], []
+    P, R = LN.to_blender(a.pos), LN.to_blender(a.perp)
+    legal = np.maximum(a.road + a.cut, 0.0)
+    far = np.maximum(a.collision, legal)
+    inner, outer = 4, 5                                      # strips per side, enough to follow kerbs and banks
+    for run, closed in strands(a, True):
+        first = len(verts)
+        for i in run:
+            for s in (0, 1):
+                d = R[i] * (-1 if s == 0 else 1)
+                z = P[i][2]
+                offs = [(legal[i, s] * k / inner, 0.10) for k in range(inner + 1)]
+                offs += [(legal[i, s] + (far[i, s] - legal[i, s]) * k / outer, 0.06) for k in range(outer + 1)]
+                last = 0.0
+                for q, lift in offs:
+                    p = P[i] + d * q
+                    guess = z + (d[2] * (q - last))
+                    last = q
+                    h = look(p[0], p[1], guess)
+                    z = guess if h is None else h
+                    verts.append((p[0], p[1], z + lift))
+        n, w = len(run), inner + outer + 2
+        for j in range(n if closed else n - 1):
+            u, v = first + j * 2 * w, first + ((j + 1) % n) * 2 * w
+            for s in (0, 1):
+                for k in range(w - 1):
+                    if k == inner:                           # the cut line itself: next strip starts there again
+                        continue
+                    c = (u + s * w + k, u + s * w + k + 1, v + s * w + k + 1, v + s * w + k)
+                    faces.append(c if s == 0 else c[::-1])
+                    kinds.append(2 if k > inner else s)
+    return verts, faces, kinds
+
+
+def show_cut_track(context, coll, on):
+    """LINES: one line across the track per waypoint, from cut edge to cut edge, as in the ModDev AIW editor"""
+    ob = cut_track_object(coll)
+    if ob is not None:
+        me = ob.data
+        bpy.data.objects.remove(ob)
+        bpy.data.meshes.remove(me)
+    if not on:
+        return None
+    a, st = load(coll), context.scene.rf2_track_tools
+    if st.cut_style == "LINES":
+        ids = np.nonzero(~a.offpath)[0]
+        w = np.maximum(a.road + a.cut, 0.0)[ids]
+        ends = np.concatenate([a.pos[ids] - a.perp[ids] * w[:, :1], a.pos[ids] + a.perp[ids] * w[:, 1:]])
+        n = len(ids)
+        ob = LN.mesh_object("AIW Cut Track", LN.to_blender(ends), [(k, k + n) for k in range(n)], coll)
+        LN.add_modifier(ob, LN.material("rF2 Cut Track Lines", (0.0, 1.0, 1.0)), thickness=st.line_thickness * 0.5,
+                        lift=0.2)
+        ob.show_in_front = True
+    else:
+        verts, faces, kinds = cut_track_mesh(context, a)
+        ob = LN.mesh_object("AIW Cut Track", [], [], coll)
+        me = ob.data
+        me.from_pydata(verts, [], faces)
+        for name, color in CUT_AREAS:
+            me.materials.append(LN.area_material(name, color))
+        me.polygons.foreach_set("material_index", np.array(kinds, dtype=np.int32))
+        me.update()
+    ob["rf2_aiw_cut_track"] = True
+    ob.hide_select = True
+    return ob
 
 
 def refresh(coll, a):
@@ -353,6 +434,8 @@ def store(coll, a):
     t.clear()
     t.write(a.text())
     refresh(coll, a)
+    if cut_track_object(coll) is not None:
+        show_cut_track(bpy.context, coll, True)
 
 
 def selected_waypoints(coll, a):
@@ -438,6 +521,31 @@ class RF2_OT_aiw_apply(Operator):
         return {"FINISHED"}
 
 
+class RF2_OT_aiw_cut_track(Operator):
+    """Show how far the car may go before it counts as a cut, like "show cut track" in the ModDev AIW editor.
+    Renewed when changes are applied"""
+    bl_idname = "rf2.aiw_cut_track"
+    bl_label = "Show Cut Track"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return collection() is not None
+
+    def execute(self, context):
+        coll = collection()
+        on = cut_track_object(coll) is None
+        try:
+            with LN.object_mode(context):
+                if on:
+                    sync(coll)
+                show_cut_track(context, coll, on)
+        except ValueError as e:
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
 class RF2_OT_aiw_edit(Operator):
     """Show this line and edit its points (G moves them; O switches proportional editing on)"""
     bl_idname = "rf2.aiw_edit"
@@ -451,6 +559,7 @@ class RF2_OT_aiw_edit(Operator):
             return {"CANCELLED"}
         if context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
+        ob.hide_viewport = False
         ob.hide_set(False)
         for o in context.selected_objects:
             o.select_set(False)
@@ -622,6 +731,11 @@ class VIEW3D_PT_rf2_aiw(Panel):
         if coll is None:
             return
         obs = line_objects(coll)
+        on = cut_track_object(coll) is not None
+        row = l.row(align=True)
+        row.operator(RF2_OT_aiw_cut_track.bl_idname, text="Hide Cut Track" if on else "Show Cut Track",
+                     icon="HIDE_OFF" if on else "HIDE_ON", depress=on)
+        row.prop(context.scene.rf2_track_tools, "cut_style", text="")
         col = l.column(align=True)
         for key, name, _c, _s in LINES:
             ob = obs.get(key)
@@ -640,5 +754,5 @@ class VIEW3D_PT_rf2_aiw(Panel):
         l.operator(EXPORT_OT_rf2_aiw.bl_idname, text="Export AIW", icon="EXPORT")
 
 
-classes = (IMPORT_OT_rf2_aiw, EXPORT_OT_rf2_aiw, RF2_OT_aiw_apply, RF2_OT_aiw_edit, RF2_OT_aiw_set,
+classes = (IMPORT_OT_rf2_aiw, EXPORT_OT_rf2_aiw, RF2_OT_aiw_apply, RF2_OT_aiw_cut_track, RF2_OT_aiw_edit, RF2_OT_aiw_set,
            RF2_OT_aiw_measure, RF2_OT_track_file_load, VIEW3D_PT_rf2_aiw)
