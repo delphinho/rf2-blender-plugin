@@ -612,6 +612,10 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         name="Unchanged Texture Colours", default=True,
         description="Set the scene's view transform to Standard. Blender's default (AgX) makes grass, kerbs and "
                     "other strong colours paler than their textures")
+    sky: BoolProperty(
+        name="Create Sky and Sun", default=False,
+        description="Sky and sun for the place, date and start time in the GDB file. Can be changed in the sidebar "
+                    "(rF2 Scene)")
     load_aiw: BoolProperty(
         name="AIW (Waypoints, Paths, Corridors)", default=True,
         description="Also load the AIW file that lies next to the SCN")
@@ -641,6 +645,7 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         self.draw_common(layout)
         layout.prop(self, "import_hidden")
         layout.prop(self, "game_colors")
+        layout.prop(self, "sky")
         box = layout.box()
         box.label(text="Load as well")
         box.prop(self, "load_aiw")
@@ -835,6 +840,8 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
             self._load_track_files(context, opts)
             if self.game_colors:
                 rf2_rdtgen.set_game_colors(context.scene, True)
+            if self.sky:
+                context.scene.rf2_track_tools.sky = True
         if hidden_coll is not None:
             hidden_coll.hide_viewport = True           # one click in the sidebar (rF2 Scene) shows them
         return {"FINISHED"} if objs else {"CANCELLED"}

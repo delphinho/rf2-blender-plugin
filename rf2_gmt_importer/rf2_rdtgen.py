@@ -9,7 +9,7 @@ import os
 
 import bpy
 import numpy as np
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 from bpy.types import Operator, Panel, PropertyGroup
 from bpy_extras.io_utils import ExportHelper
 from mathutils import Vector
@@ -21,6 +21,7 @@ from . import rf2_lines as LN
 from . import rf2_matjson as MJ
 from . import rf2_rdt as RDT
 from . import rf2_shaders as SH
+from . import rf2_sky as SKY
 
 ROAD, KERB, HARD, SOFT, OPEN, SKIP = 1, 2, 3, 4, 5, 0       # OPEN: the road goes on (pit entry)
 
@@ -136,6 +137,24 @@ class RF2TrackTools(PropertyGroup):
         ("USED", "Materials with RDT", "Materials that use a road details map now"),
         ("ALL", "All Road and Kerb Materials", ""), ("NONE", "None", "Only write the file")))
     path: StringProperty(options={"HIDDEN"})
+    sky: BoolProperty(name="Sky and Sun", default=False, update=SKY.on_switch,
+                      description="Create a sky and a sun at the right position for the time of day. Off: they are "
+                                  "removed and the previous world comes back")
+    sky_time: FloatProperty(name="Time", default=14.0, min=0.0, max=24.0, step=25, precision=2,
+                            update=SKY.on_change, description="Clock time at the track in hours, 14.5 = 14:30")
+    sky_day: IntProperty(name="Day", default=172, min=1, max=365, update=SKY.on_change, description="Day of the year")
+    sky_north: FloatProperty(name="North", default=0.0, min=-360.0, max=360.0, step=500, precision=1,
+                             update=SKY.on_change, description="Turns the path of the sun around the track, degrees")
+    sun_strength: FloatProperty(name="Sun", default=1.0, min=0.0, soft_max=3.0, update=SKY.on_change)
+    sky_strength: FloatProperty(name="Sky", default=1.0, min=0.0, soft_max=3.0, update=SKY.on_change)
+    sky_place: BoolProperty(name="Place", default=False)
+    sky_latitude: FloatProperty(name="Latitude", default=45.0, min=-90.0, max=90.0, update=SKY.on_change)
+    sky_longitude: FloatProperty(name="Longitude", default=0.0, min=-180.0, max=180.0, update=SKY.on_change)
+    sky_timezone: FloatProperty(name="Time Zone", default=0.0, min=-12.0, max=14.0, update=SKY.on_change)
+    sky_dst: BoolProperty(name="Daylight Saving Time", default=False, update=SKY.on_change)
+    sky_dst_from: FloatProperty(default=88.0)
+    sky_dst_to: FloatProperty(default=301.0)
+    sky_gdb: StringProperty()
 
 
 # ---------------------------------------------------------------------------
@@ -602,6 +621,7 @@ class VIEW3D_PT_rf2_scene(Panel):
             row.enabled = bool(there)
             row.prop(st, p, toggle=True, icon="HIDE_OFF" if getattr(st, p) else "HIDE_ON")
         self.layout.prop(st, "game_colors")
+        SKY.draw(self.layout, st)
 
 
 class VIEW3D_PT_rf2_rdtgen(Panel):
