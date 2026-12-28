@@ -19,6 +19,7 @@ import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, FloatProperty, StringProperty
 from bpy.types import Operator, OperatorFileListElement
 from bpy_extras.io_utils import ImportHelper
+from mathutils import Matrix
 
 from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, rf2_rdt, ac_import
 from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen, rf2_vehicle, rf2_editor
@@ -395,7 +396,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
     o, pv = gmesh.origin, gmesh.pivot
     loc = (o[0] + pv[0], o[2] + pv[2], o[1] + pv[1])
     if any(loc):
-        ob.location = tuple(c * opts.scale for c in loc)
+        # (matrix_world, not location: the change tracking reads it before Blender updates the scene)
+        ob.matrix_world = Matrix.Translation([c * opts.scale for c in loc])
     collection.objects.link(ob)
     if dropped:
         ob["rf2_dropped_triangles"] = dropped

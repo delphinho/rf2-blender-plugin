@@ -792,7 +792,8 @@ class EXPORT_OT_rf2_gmt(Operator):
                     report["skipped"] += 1
                     continue           # unchanged object of an added SCN: its GMT stays where it is
                 fp = fingerprint(ob, depsgraph, self.apply_modifiers)
-                changed = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fp or p.is_new
+                changed = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fp
+                           or p.is_new and not rf2_vehicle.is_car(ob)     # cars have no SCN instance
                            or bool(ob.get("rf2_gmt_dirty"))
                            or p.gmt_file.lower() != _gmt_filename(ob).lower())
                 if self.only_modified and not changed:

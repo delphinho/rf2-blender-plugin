@@ -15,6 +15,7 @@
 - Colour fields show the same colour as the Material Editor (the numbers in the file are screen colours)
 - Materials with the older shaders (L2DIFFUSET0, L2SPECULARMAPT0, L2BUMP..., car paint) get the brighter, more saturated colours the game gives them ("albedo correction", unless `NOALBEDOCORRECT` is set). Before, their textures looked too dark and pale
 - GMT materials with alpha blending (glass) are shown transparent
+- Fix: moveable objects with a pivot (all car parts) counted as modified right after the import, so "Only Modified" always wrote them
 - New panel "rF2 Scene" (3D View sidebar): one click shows or hides all objects with `Render=False` (invisible walls, timing lines), the AIW lines and the cameras. After an import the non-render objects are hidden; they are exported either way
 - New: checkbox "Sky and Sun" in the panel "rF2 Scene" and in the SCN import. The sun stands where it belongs for time, date and place; latitude, longitude, time zone, daylight saving time, date and race start come from the GDB file. Switched off, the previous world comes back
 - SCN import loads the AIW and CAM file next to the SCN as well (on by default, can be switched off in the import dialog)
