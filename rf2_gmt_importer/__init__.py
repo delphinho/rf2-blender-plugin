@@ -21,6 +21,7 @@ from bpy.types import Operator, OperatorFileListElement
 from bpy_extras.io_utils import ImportHelper
 
 from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, rf2_rdt, ac_import
+from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 
@@ -867,6 +868,8 @@ def _select(context, objs):
 
 def menu_export(self, context):
     self.layout.operator(rf2_export.EXPORT_OT_rf2_gmt.bl_idname, text="rFactor 2 (.gmt / .scn / .json)")
+    self.layout.operator(rf2_aiw.EXPORT_OT_rf2_aiw.bl_idname, text="rFactor 2 AI Waypoints (.aiw)")
+    self.layout.operator(rf2_cam.EXPORT_OT_rf2_cam.bl_idname, text="rFactor 2 Cameras (.cam)")
 
 
 def menu_object(self, context):
@@ -878,6 +881,8 @@ def menu_object(self, context):
 def menu_import(self, context):
     self.layout.operator(IMPORT_OT_rf2_gmt.bl_idname, text="rFactor 2 GMT (.gmt)")
     self.layout.operator(IMPORT_OT_rf2_scn.bl_idname, text="rFactor 2 Scene (.scn)")
+    self.layout.operator(rf2_aiw.IMPORT_OT_rf2_aiw.bl_idname, text="rFactor 2 AI Waypoints (.aiw)")
+    self.layout.operator(rf2_cam.IMPORT_OT_rf2_cam.bl_idname, text="rFactor 2 Cameras (.cam)")
     self.layout.operator(ac_import.IMPORT_OT_ac_kn5.bl_idname, text="Assetto Corsa Model for rFactor 2 (.kn5)")
 
 
@@ -895,14 +900,18 @@ class IO_FH_rf2_gmt(bpy.types.FileHandler):
 classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IO_FH_rf2_gmt,
            rf2_export.EXPORT_OT_rf2_gmt, rf2_export.OBJECT_OT_rf2_reset_tracking,
            rf2_export.OBJECT_OT_rf2_select_modified, rf2_export.OBJECT_OT_rf2_scn_prop_add,
-           rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes + ac_import.classes
+           rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes + ac_import.classes + (
+           rf2_aiw.classes + rf2_cam.classes + rf2_rdtgen.classes)
+track_props = rf2_cam.props + rf2_rdtgen.props
 
 
 def register():
     rf2_matjson.register()
     rf2_rdt.register()
-    for c in classes:
+    for c in track_props + classes:
         bpy.utils.register_class(c)
+    bpy.types.Object.rf2_cam = bpy.props.PointerProperty(type=rf2_cam.RF2Camera)
+    bpy.types.Scene.rf2_track_tools = bpy.props.PointerProperty(type=rf2_rdtgen.RF2TrackTools)
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
     bpy.types.TOPBAR_MT_file_export.append(menu_export)
     bpy.types.VIEW3D_MT_object.append(menu_object)
@@ -912,7 +921,9 @@ def unregister():
     bpy.types.VIEW3D_MT_object.remove(menu_object)
     bpy.types.TOPBAR_MT_file_export.remove(menu_export)
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
-    for c in reversed(classes):
+    del bpy.types.Object.rf2_cam
+    del bpy.types.Scene.rf2_track_tools
+    for c in reversed(track_props + classes):
         bpy.utils.unregister_class(c)
     rf2_rdt.unregister()
     rf2_matjson.unregister()

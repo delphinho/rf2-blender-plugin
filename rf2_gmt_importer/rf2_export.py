@@ -745,7 +745,7 @@ class EXPORT_OT_rf2_gmt(Operator):
             obs = [o for o in context.view_layer.objects if o.visible_get()]
         else:
             obs = context.scene.objects
-        return [o for o in obs if o.type == "MESH"]
+        return [o for o in obs if o.type == "MESH" and not o.get("rf2_helper")]
 
     def _backup(self, path):
         if self.backup and os.path.isfile(path):
@@ -766,7 +766,7 @@ class EXPORT_OT_rf2_gmt(Operator):
         folder = bpy.path.abspath(self.directory) if self.directory else ""
         to_folder = self.target == "FOLDER"
         scope = self._objects(context)
-        all_mesh = [o for o in scene.objects if o.type == "MESH"]
+        all_mesh = [o for o in scene.objects if o.type == "MESH" and not o.get("rf2_helper")]
         stext = _scn_text(scene)
         reserved = [sp.name for sp in rf2_scn.parse_spans(stext)] if stext else []
         plans_all = make_plans(all_mesh, self.apply_renames, self.rename_gmt, reserved)
@@ -929,7 +929,7 @@ class OBJECT_OT_rf2_reset_tracking(Operator):
         dg = context.evaluated_depsgraph_get()
         n = 0
         for ob in context.selected_objects:
-            if ob.type == "MESH":
+            if ob.type == "MESH" and not ob.get("rf2_helper"):
                 ob["gmt_hash"] = fingerprint(ob, dg)
                 if "rf2_gmt_dirty" in ob:
                     del ob["rf2_gmt_dirty"]
@@ -952,7 +952,7 @@ class OBJECT_OT_rf2_select_modified(Operator):
         dg = context.evaluated_depsgraph_get()
         n = 0
         for ob in context.view_layer.objects:
-            if ob.type != "MESH":
+            if ob.type != "MESH" or ob.get("rf2_helper"):
                 continue
             mod = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fingerprint(ob, dg)
                    or bool(ob.get("rf2_gmt_dirty")))
@@ -994,7 +994,8 @@ class OBJECT_PT_rf2_instance(bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return context.object is not None and context.object.type == "MESH"
+        return (context.object is not None and context.object.type == "MESH"
+                and not context.object.get("rf2_helper"))
 
     def draw(self, context):
         ob = context.object

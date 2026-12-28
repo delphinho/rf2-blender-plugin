@@ -212,8 +212,18 @@ def rebuild_preview(mat, scene=None, flip_green=True):
         return set()
     scene = scene or bpy.context.scene
     missing = set()
-    rf2_materials.build_material(d, tex_finder_for(mat, scene), TEX_EXTS, missing, flip_green, mat=mat,
-                                 frame=mat.rf2.preview_frame, **preview_options(scene))
+    args = (d, tex_finder_for(mat, scene), TEX_EXTS, missing, flip_green)
+    opts = dict(frame=mat.rf2.preview_frame, **preview_options(scene))
+    if mat.get("rf2_preview") and getattr(mat, "node_tree", None):
+        tmp = bpy.data.materials.new("rf2_preview_tmp")
+        try:
+            rf2_materials.build_material(*args, mat=tmp, **opts)
+            done = _transfer(tmp.node_tree, mat.node_tree)
+        finally:
+            bpy.data.materials.remove(tmp)
+        if done:
+            return missing
+    rf2_materials.build_material(*args, mat=mat, **opts)
     mat["rf2_preview"] = True
     return missing
 
@@ -428,7 +438,8 @@ def _entry_value(e):
 
 
 _PREVIEW_HINTS = ("textures", "UV_Scale", "Material_Adjust", "Base_Material", "UV", "shader",
-                  "srcBlend", "Emissive", "EMISSIVE", "Groove", "Dust", "ROADDETAILS", "DUSTEFFECTS")
+                  "srcBlend", "Emissive", "Groove", "Dust", "preprocessorFlags", "Terrain", "Normal_Blends",
+                  "Normal_Intensity")
 
 
 def _on_edit(self, context):
@@ -448,14 +459,72 @@ def _on_edit(self, context):
         tex = d["textures"][path[1]] if isinstance(path[1], int) and path[1] < len(d["textures"]) else {}
         changed = SH.update_map_flags(d, [tex.get("Name", "")])   # the edited map: on with a texture, off without
     set_json(mat, d)
+    mat.rf2.built_from = canonical_hash(d)     # the fields already show this value: the panel must stay as it is
     if changed:
         _sync_flag_entries(mat, changed)
     if mat.get("rf2_preview") and getattr(mat.rf2, "auto_preview", True):
         if any(h in self.path for h in _PREVIEW_HINTS):
+            schedule_preview(mat)
+
+
+_pending = set()
+
+
+def schedule_preview(mat):
+    """Refresh the preview right after the edit instead of inside it, at most a few times per second while a
+    slider or the colour wheel is being dragged."""
+    _pending.add(mat.name)
+    if bpy.app.background:
+        _run_previews()
+    elif not bpy.app.timers.is_registered(_run_previews):
+        bpy.app.timers.register(_run_previews, first_interval=0.06)
+
+
+def _run_previews():
+    names = list(_pending)
+    _pending.clear()
+    for n in names:
+        mat = bpy.data.materials.get(n)
+        if mat is not None and mat.get("rf2_preview"):
             try:
-                rebuild_preview(mat, context.scene if context else None)
+                rebuild_preview(mat)
             except Exception:  # never break editing because of the preview
                 pass
+    return None
+
+
+def _links(nt, index):
+    def num(sockets, s):
+        return next(i for i, x in enumerate(sockets) if x == s)
+    return sorted((index[l.from_node.name], num(l.from_node.outputs, l.from_socket),
+                   index[l.to_node.name], num(l.to_node.inputs, l.to_socket)) for l in nt.links)
+
+
+def _transfer(src, dst):
+    """Copy values from one preview tree to another of the same build. False if they are built differently.
+    Changing only values keeps the compiled shader, so sliders react at once."""
+    a, b = list(src.nodes), list(dst.nodes)
+    if len(a) != len(b) or len(src.links) != len(dst.links):
+        return False
+    for x, y in zip(a, b):
+        if x.bl_idname != y.bl_idname or getattr(x, "operation", None) != getattr(y, "operation", None) \
+                or getattr(x, "node_tree", None) != getattr(y, "node_tree", None):
+            return False
+    if _links(src, {n.name: i for i, n in enumerate(a)}) != _links(dst, {n.name: i for i, n in enumerate(b)}):
+        return False
+    for x, y in zip(a, b):
+        for k in ("image", "uv_map", "layer_name", "label"):
+            if hasattr(x, k) and getattr(x, k) != getattr(y, k):
+                setattr(y, k, getattr(x, k))
+        for i, j in zip(x.inputs, y.inputs):
+            if hasattr(i, "default_value") and not j.is_linked:
+                v = i.default_value
+                if hasattr(v, "__len__") and not isinstance(v, str):
+                    if tuple(v) != tuple(j.default_value):
+                        j.default_value = tuple(v)
+                elif v != j.default_value:
+                    j.default_value = v
+    return True
 
 
 def _sync_flag_entries(mat, changed):
