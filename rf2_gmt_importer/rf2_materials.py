@@ -300,6 +300,12 @@ def _squared(c, default):
     return default
 
 
+def first_frame(finder, tname, tex_exts):
+    """First picture (name00) of an animated texture that has no file under its plain name."""
+    stem = os.path.splitext(os.path.basename(str(tname).replace("\\", "/")))[0]
+    return finder.find(stem + "00", tex_exts)
+
+
 def frame_count(mdef):
     """Largest number of frames of the material's animated textures (1 = none)."""
     n = 1
@@ -404,8 +410,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
         if isinstance(fc, int) and fc > 1 and frame >= 0:
             path = finder.find("%s%02d" % (tname, min(frame, fc - 1)), tex_exts)
         path = path or finder.find(tname, tex_exts)
-        if path is None and isinstance(fc, int) and fc > 1:
-            path = finder.find(tname + "00", tex_exts)
+        path = path or first_frame(finder, tname, tex_exts)
         img = None
         if path:
             try:

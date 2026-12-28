@@ -137,6 +137,21 @@ def _texture_dirs(base_dir, extra):
     return dirs
 
 
+def _json_albedo_fallback(mat, mdef, finder):
+    """The GMT may name an old texture that no longer exists: show the albedo of the material JSON then."""
+    node = next((n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE"), None)
+    if node is None or node.image is None or not node.image.get("gmt_missing"):
+        return
+    t = rf2_materials.albedo_entry(mdef)
+    name = str(t.get("Texture") or "") if t else ""
+    path = name and (finder.find(name, TEX_EXTS) or rf2_materials.first_frame(finder, name, TEX_EXTS))
+    if path:
+        try:
+            node.image = bpy.data.images.load(path, check_existing=True)
+        except RuntimeError:
+            pass
+
+
 def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_green=True,
                   json_preview=False):
     mdef = matlib.get(gm.name) if matlib is not None else None
@@ -152,6 +167,7 @@ def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_gree
                 mat["rf2_preview"] = True
             else:
                 mat = _gmt_material(gm, finder, alpha)
+                _json_albedo_fallback(mat, mdef, finder)
             mat["gmt_name"] = gm.name
             mat["gmt_textures"] = ";".join(gm.textures)
             rf2_matjson.attach_json(mat, mdef["_raw"], mdef["_path"])
@@ -185,7 +201,7 @@ def _gmt_material(gm, finder, alpha):
         bsdf.inputs["Roughness"].default_value = 0.8
 
     for slot, tname in enumerate(gm.textures):
-        path = finder.find(tname, TEX_EXTS)
+        path = finder.find(tname, TEX_EXTS) or rf2_materials.first_frame(finder, tname, TEX_EXTS)
         node = nt.nodes.new("ShaderNodeTexImage")
         node.location = (-450, 300 - slot * 300)
         node.label = tname
@@ -298,7 +314,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
             matlib = opts.matlib
             if matlib is None or matlib.get(gm.name) is None:
                 for t in gm.textures:
-                    if finder.find(t, TEX_EXTS) is None and not t.upper().startswith("_DEFTEX"):
+                    if (finder.find(t, TEX_EXTS) is None and not t.upper().startswith("_DEFTEX")
+                            and rf2_materials.first_frame(finder, t, TEX_EXTS) is None):
                         missing.add(t)
             mat = _get_material(gm, finder, mat_cache, opts.use_alpha, matlib, missing,
                                 opts.flip_green, opts.use_json)

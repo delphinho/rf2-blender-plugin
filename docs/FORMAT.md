@@ -46,6 +46,8 @@ General:
 Block order, contiguous:
 `sections (156·ns) → triangle table (32·nt) → planes (16·nt) → bone table (240·nb) → vertices (96·nv) → indices (2·ni) → bone palettes (skinned only) → u32 material count + material blocks`
 
+**64-bit variant**: some exporters store the offsets of a 64-bit memory layout: section offset `0x3C8`, record sizes 224 (section), 40 (triangle) and 248 (bone), format flags without `0x20`. The blocks in the file still have the usual sizes and order, so all offsets (also those of the bone palettes) have to be rebuilt from the counts. The material block offset at 0x000 is correct. Name fields in the material blocks can contain leftover memory behind the terminating zero.
+
 ### 1.2 Section (156 bytes)
 `u32 flags (0x20004080), nverts, 0, nindices, 0, 0, vstart, 0, istart, materialIndex`, then zeros.
 Indices are **relative to `vstart`**. Typically one section per material.

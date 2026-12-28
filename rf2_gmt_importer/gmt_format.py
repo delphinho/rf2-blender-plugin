@@ -48,6 +48,7 @@ BONE_SIZE = 240
 # u32 2, 6 floats (0), scale f32x3 (1) @228
 _BONE_PARENT, _BONE_NAME, _BONE_M, _BONE_MINV = 8, 12, 68, 136
 HEADER_MIN = 0x1BC
+SECTION_OFFSET = 0x374    # stored value (relative to byte 4)
 
 _TEX_EXT = re.compile(rb"[\x20-\x7e]{1,63}?\.(?:dds|DDS|tga|TGA|bmp|BMP|png|PNG|jpg|JPG|jpeg|JPEG)\x00")
 
@@ -143,14 +144,29 @@ def _is_empty_field(data, off, size=64):
     return off + size <= len(data) and not any(data[off:off + size])
 
 
+def _is_texture_name(data, off, size=64):
+    """An image file name; some exporters leave leftover memory behind the terminating zero."""
+    return _TEX_EXT.match(data, off, off + size) is not None
+
+
+_NAME = re.compile(rb"[\x20-\x7e]{1,63}\x00")
+_SHADER = re.compile(rb"L2[A-Z0-9_]{2,61}\x00")
+
+
 def _looks_like_material(data, off):
-    if off + 0x104 > len(data) or not _is_name_field(data, off):
-        return False
-    # shader name may be empty (seen in some exporter output)
-    if not (_is_name_field(data, off + 0x94) or _is_empty_field(data, off + 0x94)):
+    if off + 0x104 > len(data):
         return False
     ntex = struct.unpack_from("<I", data, off + 0x100)[0]
     if ntex > 16:
+        return False
+    # fields may carry leftover memory behind the zero if shader and texture are clearly what they should be
+    if (_NAME.match(data, off, off + 64) and _SHADER.match(data, off + 0x94, off + 0x94 + 64)
+            and (ntex == 0 or _is_texture_name(data, off + 0x104))):
+        return True
+    if not _is_name_field(data, off):
+        return False
+    # shader name may be empty (seen in some exporter output)
+    if not (_is_name_field(data, off + 0x94) or _is_empty_field(data, off + 0x94)):
         return False
     return ntex == 0 or _is_name_field(data, off + 0x104)
 
@@ -207,11 +223,47 @@ def read_gmt(path):
     return parse_gmt(data)
 
 
+def packed_layout(data):
+    """GMT bytes with header offsets that match the file.
+
+    Some exporters write the offsets of a 64-bit memory layout (section offset 0x3C8 instead of 0x374,
+    larger section / triangle / bone records) although the blocks themselves are stored as usual, one after
+    the other. The offsets are then rebuilt from the block sizes; other files are returned unchanged."""
+    nv, vo, ni, io, ns, so, nt, to, npl, po, nb, bo = struct.unpack_from("<12I", data, 0x13C)
+    if so == SECTION_OFFSET or not nv or not ns:
+        return data
+    to2 = SECTION_OFFSET + ns * SECTION_SIZE
+    po2 = to2 + nt * 32
+    bo2 = po2 + npl * 16
+    vo2 = bo2 + nb * BONE_SIZE
+    io2 = vo2 + nv * VERTEX_SIZE
+    end2 = io2 + ni * 2
+    if end2 + 4 > len(data):
+        return data
+    sections = [list(struct.unpack_from("<25I", data, SECTION_OFFSET + 4 + s * SECTION_SIZE)) for s in range(ns)]
+    pal = sum(e[23] for e in sections) if nb else 0
+    mo = struct.unpack_from("<I", data, 0)[0]
+    # only accept the file if everything adds up: vertex and index ranges, palettes, material block
+    if (sum(e[1] for e in sections) != nv or sum(e[3] for e in sections) != ni or end2 + pal != mo
+            or any(e[6] + e[1] > nv or e[8] + e[3] > ni for e in sections)):
+        return data
+    out = bytearray(data)
+    struct.pack_into("<I", out, 4, struct.unpack_from("<I", data, 4)[0] | FORMAT_FLAGS)
+    struct.pack_into("<12I", out, 0x13C, nv, vo2, ni, io2, ns, SECTION_OFFSET, nt, to2, npl, po2, nb, bo2)
+    if nb:
+        shift = end2 - (io + ni * 2)
+        for s, e in enumerate(sections):
+            if e[23]:
+                struct.pack_into("<I", out, SECTION_OFFSET + 4 + s * SECTION_SIZE + 96, e[24] + shift)
+    return bytes(out)
+
+
 def parse_gmt(data):
     if np is None:
         raise GMTError("numpy is required")
     if len(data) < HEADER_MIN:
         raise GMTError("file too small to be a GMT")
+    data = packed_layout(data)
 
     mat_off, flags = struct.unpack_from("<II", data, 0)
     nv, vo, ni, io, ns, so = struct.unpack_from("<6I", data, 0x13C)
@@ -222,8 +274,8 @@ def parse_gmt(data):
 
     if nv == 0 or vo + nv * VERTEX_SIZE > len(data) or io + ni * 2 > len(data):
         raise GMTError(
-            "unsupported or encrypted GMT (vertex/index data out of range). "
-            "Files from encrypted MAS archives cannot be read.")
+            "cannot be read: the header offsets do not fit the file. Either it comes from an encrypted "
+            "MAS archive or it is an unknown GMT variant.")
 
     # vertex stride sanity check: buffers are contiguous in all known files
     if io - vo != nv * VERTEX_SIZE:

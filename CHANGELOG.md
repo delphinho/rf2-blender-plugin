@@ -9,6 +9,9 @@
 - JSON preview: "Preview Frame" picks the picture of an animated texture (start lights, pit lights)
 - New panel "rF2 Road Details (RDT)" (3D View sidebar, tab *rFactor 2*, and Scene properties): lists all materials that use a road details map, grouped by texture, with their dust, rubber and mapping fields; copies values to all of them, switches the map on or off per material, selects the objects
 - New preview settings for the scene in the material panel: Road Details, Night Lights, Emission
+- GMT variant with the header offsets of a 64-bit memory layout (section offset 0x3C8, seen on animated marshals) is read; before, it was wrongly reported as encrypted. Exports use the usual layout
+- Materials are recognised when an exporter left leftover memory behind the shader and texture names
+- Animated textures without a file under the plain name (`rdlt` with only `rdlt00`, `rdlt01`) show their first picture instead of being reported as missing; a texture missing in the GMT is replaced by the albedo of the material JSON
 - Fix: WorldPlanar textures were mirrored in the preview, scaled UVs were shifted (V counts from the top in rF2)
 - Fix: material JSONs with an empty section (`"preprocessorFlags" : null`, common for older shaders) no longer raise an error
 
