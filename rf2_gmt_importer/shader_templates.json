@@ -2335,5 +2335,393 @@
     "runtime": false
    }
   ]
+ },
+ "L2IBLCARBODY": {
+  "dstBlend": "CUBEAB_ZERO",
+  "flags": [
+   "CUBEMAT_SPECULAR",
+   "CUBEMAT_FRESNELREFLECT",
+   "CUBEMAT_FRESNELSPECULAR",
+   "CUBEMAT_AMBIENTMAT",
+   "CUBEMAT_DIFFUSEMAT",
+   "CUBEMAT_SPECLARDIR",
+   "CUBEMAT_EMISSIVMAT",
+   "CUBEMAT_EMISSIVDIR"
+  ],
+  "name": "",
+  "parameters": {
+   "StandardInfo": {
+    "ambientColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "blendPercent": 0,
+    "bumpScale": 1,
+    "cubeMapFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "diffuseColour": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "emissiveColour": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "refEnhance": 0,
+    "specFresnel": {
+     "Exp": 4,
+     "Max": 1,
+     "Min": 0
+    },
+    "specPower": 1,
+    "specularColour": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "cbMaterialExt": {
+    "clearCoatStrength": 1,
+    "lacquerThickness": 0.1,
+    "Black": {
+     "baseCoatRoughness": 0.5,
+     "baseCoatSpecStrength": 1,
+     "clearCoatSpecStrength": 1,
+     "clearCoatRoughness": 0,
+     "clearCoatRefractiveIndex": 1.34,
+     "baseCoatRefractiveIndex": 1.66,
+     "lacquerColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFlakeColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicPaintStrength": 0,
+     "metallicFlakeStrength": 0
+    },
+    "Red": {
+     "baseCoatRoughness": 0.5,
+     "baseCoatSpecStrength": 1,
+     "clearCoatSpecStrength": 1,
+     "clearCoatRoughness": 0,
+     "clearCoatRefractiveIndex": 1.34,
+     "baseCoatRefractiveIndex": 1.66,
+     "lacquerColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFlakeColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicPaintStrength": 0,
+     "metallicFlakeStrength": 0
+    },
+    "Green": {
+     "baseCoatRoughness": 0.5,
+     "baseCoatSpecStrength": 1,
+     "clearCoatSpecStrength": 1,
+     "clearCoatRoughness": 0,
+     "clearCoatRefractiveIndex": 1.34,
+     "baseCoatRefractiveIndex": 1.66,
+     "lacquerColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFlakeColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicPaintStrength": 0,
+     "metallicFlakeStrength": 0
+    },
+    "Blue": {
+     "baseCoatRoughness": 0.5,
+     "baseCoatSpecStrength": 1,
+     "clearCoatSpecStrength": 1,
+     "clearCoatRoughness": 0,
+     "clearCoatRefractiveIndex": 1.34,
+     "baseCoatRefractiveIndex": 1.66,
+     "lacquerColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFlakeColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicPaintStrength": 0,
+     "metallicFlakeStrength": 0
+    },
+    "White": {
+     "baseCoatRoughness": 0.5,
+     "baseCoatSpecStrength": 1,
+     "clearCoatSpecStrength": 1,
+     "clearCoatRoughness": 0,
+     "clearCoatRefractiveIndex": 1.34,
+     "baseCoatRefractiveIndex": 1.66,
+     "lacquerColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFlakeColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicPaintStrength": 0,
+     "metallicFlakeStrength": 0
+    },
+    "Alpha": {
+     "baseCoatRoughness": 0.5,
+     "baseCoatSpecStrength": 1,
+     "clearCoatSpecStrength": 1,
+     "clearCoatRoughness": 0,
+     "clearCoatRefractiveIndex": 1.34,
+     "baseCoatRefractiveIndex": 1.66,
+     "lacquerColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicFlakeColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "metallicPaintStrength": 0,
+     "metallicFlakeStrength": 0
+    },
+    "GreenEmissive": {
+     "emissiveColour": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "emissiveStrength": 15
+    }
+   }
+  },
+  "preprocessorFlags": null,
+  "refName": "REFMAP0",
+  "shader": "L2IBLCARBODY",
+  "sortOffset": 0,
+  "srcBlend": "CUBEAB_ONE",
+  "textures": [
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": -1.2,
+    "MipLevels": -1,
+    "Name": "albedoSpec",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "damage",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DIFFUSEMAP",
+    "TexChannel": 1,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": -1.2,
+    "MipLevels": -1,
+    "Name": "region",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_SPECULARMAP",
+    "TexChannel": 2,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": -1.2,
+    "MipLevels": -1,
+    "Name": "aoSpecMask",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_SPECULARMAP",
+    "TexChannel": 3,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_REFLECTIONMAPPER",
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "refMapper",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_CUBEMAP",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "damageNormalMap",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 5,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_AUTOMIPMAP",
+     "CUBETF_TRILINEAR",
+     "CUBETF_OWNEDBYMATERIAL",
+     "CUBETF_NOZBUFFERREQUIRED"
+    ],
+    "FrameCount": 0,
+    "MipBias": 0,
+    "MipLevels": -1,
+    "Name": "raindropTexture",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_RAINDROPMAP",
+    "TexChannel": 6,
+    "Texture": "32X32FLATN.DDS",
+    "hasDefault": false,
+    "runtime": true
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "metalFlakes",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_BUMPMAP",
+    "TexChannel": 0,
+    "Texture": "metallicNoise",
+    "hasDefault": false,
+    "runtime": false
+   },
+   {
+    "AnisoLevel": 0,
+    "ChromaColor": 0,
+    "Flags": [
+     "CUBETF_OWNEDBYMATERIAL"
+    ],
+    "FrameCount": 1,
+    "MipBias": 0,
+    "MipLevels": 1,
+    "Name": "irradSpecular",
+    "ShaderPass": 0,
+    "ShadowMipBias": 0,
+    "StageType": "CUBETST_DEFAULT",
+    "TexChannel": 0,
+    "Texture": "",
+    "hasDefault": false,
+    "runtime": true
+   }
+  ]
  }
 }

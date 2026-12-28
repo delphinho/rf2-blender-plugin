@@ -13,7 +13,7 @@ ZONE_GROUP = "rF2 Camera Zones"
 
 
 def is_helper(ob):
-    return bool(ob.get(HELPER))
+    return bool(ob.get(HELPER)) or bool(ob.get("rf2_vehicle"))
 
 
 def nonrender_collections():

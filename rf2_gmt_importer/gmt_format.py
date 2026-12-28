@@ -82,6 +82,15 @@ class GMTMaterial:
     def cutout(self):
         return block_cutout(self.raw)
 
+    @property
+    def blended(self):
+        """Alpha blended (glass, decals): source and destination blend are SRCALPHA / INVSRCALPHA."""
+        return len(self.raw) >= 0x8C and struct.unpack_from("<2I", self.raw, 0x84) == (5, 6)
+
+    @property
+    def spec_power(self):
+        return struct.unpack_from("<f", self.raw, 0x8C)[0] if len(self.raw) >= 0x90 else 1.0
+
     def __init__(self, name, shader, textures, raw=b""):
         self.name = name
         self.shader = shader

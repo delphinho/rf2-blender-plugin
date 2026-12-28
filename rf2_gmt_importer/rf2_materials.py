@@ -613,6 +613,269 @@ def terrain_group():
     return g
 
 
+BODY_GROUP = "rF2 Car Paint"
+BODY_SHADER = "L2IBLCARBODY"
+BODY_SLOTS = ("albedospec", "damage", "region", "aospecmask", "damagenormalmap", "metalflakes")
+BODY_REGIONS = ("Black", "Red", "Green", "Blue", "White", "Alpha")
+BODY_VALUES = (("Base Roughness", "baseCoatRoughness", 0.5), ("Base Specular", "baseCoatSpecStrength", 1.0),
+               ("Coat Specular", "clearCoatSpecStrength", 1.0), ("Coat Roughness", "clearCoatRoughness", 0.0),
+               ("Coat IOR", "clearCoatRefractiveIndex", 1.34), ("Base IOR", "baseCoatRefractiveIndex", 1.66))
+
+
+def car_paint_group():
+    """Node group with L2IBLCARBODY, rebuilt from the compiled shader: the region map mixes six paints, each a
+    base coat under tinted lacquer and a clear coat; the paint of the black region can be metallic. Flakes are
+    shown as their average, damage and rain are left out."""
+    g = bpy.data.node_groups.get(BODY_GROUP)
+    if g is not None:
+        return g
+    g = bpy.data.node_groups.new(BODY_GROUP, "ShaderNodeTree")
+
+    def sock(name, kind="Float", default=0.0, out=False):
+        s = g.interface.new_socket(name, in_out="OUTPUT" if out else "INPUT", socket_type="NodeSocket" + kind)
+        if not out:
+            s.default_value = default
+    white = (1.0, 1.0, 1.0, 1.0)
+    sock("Color", "Color", (0.8, 0.8, 0.8, 1.0))
+    sock("Specular Map", default=1.0)
+    sock("Region", "Color", (0.0, 0.0, 0.0, 1.0))
+    sock("Region Alpha", default=1.0)
+    sock("Specular Mask", default=1.0)
+    sock("Clear Coat Strength", default=1.0)
+    sock("Lacquer Thickness", default=0.1)
+    for r in BODY_REGIONS:
+        for label, _key, default in BODY_VALUES:
+            sock("%s %s" % (r, label), default=default)
+        sock(r + " Lacquer", "Color", white)
+    sock("Metallic Paint")
+    sock("Metallic Flakes")
+    sock("Flake Color", "Color", white)
+    sock("Emissive Color", "Color", (0.0, 0.0, 0.0, 1.0))
+    sock("Emissive Strength")
+    for name, kind in (("Color", "Color"), ("Roughness", "Float"), ("Specular Level", "Float"),
+                       ("Coat Weight", "Float"), ("Coat Roughness", "Float"), ("Coat IOR", "Float"),
+                       ("Coat Tint", "Color"), ("Metal Color", "Color"), ("Metal Mix", "Float"),
+                       ("Emission", "Color")):
+        sock(name, kind, out=True)
+    t = _Nodes(g)
+    M, lerp, sep, comb = t.m, t.lerp, t.sep, t.comb
+    gin, gout = t.N.new("NodeGroupInput"), t.N.new("NodeGroupOutput")
+    I, O = gin.outputs, gout.inputs
+
+    # weights of the six paints
+    c, alpha = sep(I["Region"]), I["Region Alpha"]
+    hi = M("MAXIMUM", M("MAXIMUM", c[0], c[1]), c[2])
+    lo = M("MINIMUM", M("MINIMUM", c[0], c[1]), c[2])
+    sat = M("DIVIDE", M("SUBTRACT", hi, lo), M("MAXIMUM", hi, 0.01), clamp=True)
+    pure = [M("ADD", x, M("SUBTRACT", sat, 1.0), clamp=True) for x in c]
+    wht = M("SUBTRACT", hi, sat, clamp=True)
+    total = M("ADD", M("ADD", pure[0], pure[1]), M("ADD", pure[2], wht))
+    k = M("DIVIDE", alpha, M("MAXIMUM", total, 1.0))
+    w = [M("MULTIPLY", alpha, M("SUBTRACT", 1.0, total))] + [M("MULTIPLY", x, k) for x in (*pure, wht)]
+    w.append(M("SUBTRACT", 1.0, alpha))
+
+    def mixed(vals):
+        out = 0.0
+        for v, x in zip(vals, w):
+            out = M("MULTIPLY_ADD", v, x, out)
+        return out
+
+    def of(label):
+        return mixed([I["%s %s" % (r, label)] for r in BODY_REGIONS])
+    base_r, base_s, coat_s, coat_r = [of(x) for x in ("Base Roughness", "Base Specular", "Coat Specular", "Coat Roughness")]
+    n_coat, n_base = [M("MAXIMUM", M("POWER", mixed([M("SQRT", I["%s %s" % (r, x)]) for r in BODY_REGIONS]), 2.0), 1.0)
+                      for x in ("Coat IOR", "Base IOR")]
+    lac = [sep(I[r + " Lacquer"]) for r in BODY_REGIONS]
+    lacquer = [M("MAXIMUM", mixed([x[i] for x in lac]), 0.0392157) for i in range(3)]
+
+    # light through the lacquer: lacquer ^ (thickness / cos). Blender's coat tint uses the refracted angle
+    geo, dot = t.place(t.N.new("ShaderNodeNewGeometry")), t.place(t.N.new("ShaderNodeVectorMath"))
+    dot.operation = "DOT_PRODUCT"
+    t.L.new(geo.outputs["Normal"], dot.inputs[0])
+    t.L.new(geo.outputs["Incoming"], dot.inputs[1])
+    cos = M("ADD", dot.outputs["Value"], 0.001, clamp=True)
+    inner = M("DIVIDE", M("SUBTRACT", 1.0, M("MULTIPLY", cos, cos)), M("MULTIPLY", n_coat, n_coat))
+    cos_in = M("SQRT", M("MAXIMUM", M("SUBTRACT", 1.0, inner), 0.0))
+    depth = M("DIVIDE", M("MULTIPLY", I["Lacquer Thickness"], cos_in), cos)
+    coat = M("MULTIPLY", coat_s, I["Clear Coat Strength"], clamp=True)
+    t.L.new(M("MULTIPLY", coat, I["Specular Mask"]), O["Coat Weight"])
+    t.L.new(comb([M("POWER", x, depth) for x in lacquer]), O["Coat Tint"])
+    t.L.new(n_coat, O["Coat IOR"])
+    t.L.new(M("ADD", coat_r, 0.05, clamp=True), O["Coat Roughness"])
+
+    # metallic paint (black region only): lacquer coloured reflections over albedo, tinted by the flakes
+    fs = M("MULTIPLY", w[0], I["Metallic Flakes"])
+    spread = M("DIVIDE", M("MULTIPLY_ADD", fs, -0.375, 1.0), M("MULTIPLY_ADD", fs, -0.75, 2.0))
+    share = M("MULTIPLY", spread, M("MULTIPLY", w[0], I["Metallic Paint"]), clamp=True)
+    matt = M("SUBTRACT", 1.0, M("POWER", 0.8, M("MULTIPLY_ADD", M("SUBTRACT", n_coat, 1.0), 4.0, 1.0)))
+    metal = M("MULTIPLY", share, M("SUBTRACT", 1.0, matt))
+    rest = M("SUBTRACT", 1.0, metal)
+    flake = [M("MULTIPLY", x, w[0]) for x in sep(I["Flake Color"])]
+    diffuse = [M("MULTIPLY_ADD", M("MULTIPLY", share, matt), M("MULTIPLY", x, spread), M("SUBTRACT", 1.0, share))
+               for x in flake]
+    t.L.new(comb([M("DIVIDE", M("MULTIPLY", a, x), rest) for a, x in zip(sep(I["Color"]), diffuse)]), O["Color"])
+    facing = M("MULTIPLY", M("MINIMUM", M("MULTIPLY", M("MULTIPLY", cos, cos), 3.0), 1.0), 0.5)
+    t.L.new(comb([M("MULTIPLY", M("MULTIPLY", a, b), facing) for a, b in zip(lacquer, flake)]), O["Metal Color"])
+    t.L.new(metal, O["Metal Mix"])
+
+    # reflection where the base coat meets the clear coat
+    q = M("DIVIDE", M("SUBTRACT", n_base, n_coat), M("ADD", n_base, n_coat))
+    f0 = M("MULTIPLY", M("MULTIPLY", q, q), M("MULTIPLY", base_s, M("MULTIPLY", I["Specular Map"], I["Specular Mask"])))
+    t.L.new(M("DIVIDE", M("MULTIPLY", M("SUBTRACT", 1.0, share), f0), M("MULTIPLY", rest, 0.08)), O["Specular Level"])
+    t.L.new(M("ADD", M("MULTIPLY_ADD", coat_r, 0.5, base_r), 0.05, clamp=True), O["Roughness"])
+
+    lit = M("MULTIPLY", M("MULTIPLY_ADD", w[2], 1.25, -0.25, clamp=True), I["Emissive Strength"])
+    t.L.new(comb([M("MULTIPLY", M("MULTIPLY", a, b), lit) for a, b in zip(sep(I["Color"]), sep(I["Emissive Color"]))]),
+            O["Emission"])
+    gin.location, gout.location = (0, 0), (500 + 170 * (t.k // 6), 0)
+    return g
+
+
+def _body_nodes(mat, bsdf, out, slot_nodes, mdef, emission_scale):
+    """Connect the images of a L2IBLCARBODY material: paint and metallic paint are two shaders under the same coat."""
+    nt = mat.node_tree
+    nodes, links = nt.nodes, nt.links
+    ext = (mdef.get("parameters") or {}).get("cbMaterialExt") or {}
+    grp = nodes.new("ShaderNodeGroup")
+    grp.node_tree = car_paint_group()
+    grp.label = BODY_GROUP
+    grp.location, grp.width = (-500, 400), 220
+    I, O = grp.inputs, grp.outputs
+
+    def rgb(v, default=(1.0, 1.0, 1.0, 1.0)):
+        return tuple(float(x) for x in v[:3]) + (1.0,) if isinstance(v, list) and len(v) >= 3 else default
+
+    def num(d, key, default):
+        v = d.get(key) if isinstance(d, dict) else None
+        return float(v) if isinstance(v, (int, float)) else default
+    for slot, color, alpha in (("albedospec", "Color", "Specular Map"), ("region", "Region", "Region Alpha"),
+                               ("aospecmask", None, "Specular Mask")):
+        n = slot_nodes.get(slot)
+        if n is None or (n.image is not None and n.image.get("gmt_missing") and slot != "albedospec"):
+            continue
+        if color:
+            links.new(n.outputs["Color"], I[color])
+        links.new(n.outputs["Alpha"], I[alpha])
+    I["Clear Coat Strength"].default_value = num(ext, "clearCoatStrength", 1.0)
+    I["Lacquer Thickness"].default_value = num(ext, "lacquerThickness", 0.1)
+    for r in BODY_REGIONS:
+        d = ext.get(r) or {}
+        for label, key, default in BODY_VALUES:
+            I["%s %s" % (r, label)].default_value = num(d, key, default)
+        I[r + " Lacquer"].default_value = rgb(d.get("lacquerColour"))
+    black, em = ext.get("Black") or {}, ext.get("GreenEmissive") or {}
+    I["Metallic Paint"].default_value = num(black, "metallicPaintStrength", 0.0)
+    I["Metallic Flakes"].default_value = num(black, "metallicFlakeStrength", 0.0)
+    I["Flake Color"].default_value = rgb(black.get("metallicFlakeColour"))
+    I["Emissive Color"].default_value = rgb(em.get("emissiveColour"), (0.0, 0.0, 0.0, 1.0))
+    I["Emissive Strength"].default_value = num(em, "emissiveStrength", 0.0) * emission_scale
+
+    paint = nodes.new("ShaderNodeBsdfPrincipled")
+    paint.location, paint.label = (0, -500), "metallic paint"
+    paint.inputs["Metallic"].default_value = 1.0
+    links.new(O["Metal Color"], paint.inputs["Base Color"])
+    links.new(O["Color"], bsdf.inputs["Base Color"])
+    links.new(O["Specular Level"], bsdf.inputs["Specular IOR Level"])
+    links.new(O["Emission"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 1.0
+    bsdf.inputs["IOR"].default_value = 1.5
+    for b in (bsdf, paint):
+        links.new(O["Roughness"], b.inputs["Roughness"])
+        for name in ("Coat Weight", "Coat Roughness", "Coat IOR", "Coat Tint"):
+            links.new(O[name], b.inputs[name])
+    mix = nodes.new("ShaderNodeMixShader")
+    mix.location = (320, 100)
+    links.new(O["Metal Mix"], mix.inputs[0])
+    links.new(bsdf.outputs[0], mix.inputs[1])
+    links.new(paint.outputs[0], mix.inputs[2])
+    out.location = (520, 300)
+    links.new(mix.outputs[0], out.inputs["Surface"])
+
+
+CLASSIC_GROUP = "rF2 Classic Color"
+_CLASSIC = re.compile(r"L2(DIFFUSE|SPECULAR|BUMP(?!ROAD)|CMAP|CARBODYPAINT|WINDSCREENINSIDE)")
+
+
+def classic_color_group():
+    """The shaders from before PBR brighten and saturate their (dark) albedo textures: saturate(M x colour) * a + b.
+    Matrix and factors as in the compiled shaders; the car paint shader has its own, "Car Paint" = 1."""
+    g = bpy.data.node_groups.get(CLASSIC_GROUP)
+    if g is not None:
+        return g
+    g = bpy.data.node_groups.new(CLASSIC_GROUP, "ShaderNodeTree")
+    g.interface.new_socket("Color", in_out="INPUT", socket_type="NodeSocketColor")
+    g.interface.new_socket("Car Paint", in_out="INPUT", socket_type="NodeSocketFloat")
+    g.interface.new_socket("Color", in_out="OUTPUT", socket_type="NodeSocketColor")
+    t = _Nodes(g)
+    gin, gout = t.N.new("NodeGroupInput"), t.N.new("NodeGroupOutput")
+    c, body = t.sep(gin.outputs["Color"]), gin.outputs["Car Paint"]
+
+    def row(a, b, d, scale, limit):
+        v = t.m("MULTIPLY_ADD", c[0], a, t.m("MULTIPLY_ADD", c[1], b, t.m("MULTIPLY", c[2], d)))
+        return t.m("MULTIPLY_ADD", v, scale, 0.015, clamp=True) if limit else \
+            t.m("MULTIPLY_ADD", t.m("ADD", v, 0.0, clamp=True), scale, 0.015)
+    old = [row(*r, 0.935, False) for r in ((2.8505, -0.2935, -0.057), (-0.1495, 2.7065, -0.057),
+                                          (-0.1525, -0.2965, 2.943))]
+    car = [row(*r, 0.985, True) for r in ((3.24957, -0.33459, -0.06498), (-0.17043, 3.08541, -0.06498),
+                                         (-0.17385, -0.33801, 3.35502))]
+    t.L.new(t.comb([t.lerp(a, b, body) for a, b in zip(old, car)]), gout.inputs["Color"])
+    gin.location, gout.location = (0, 0), (500 + 170 * (t.k // 6), 0)
+    return g
+
+
+def classic_node(nt, color_out, shader, preflags=None):
+    """Colour output with the correction of an older shader; unchanged for all others."""
+    sh = str(shader or "").upper()
+    if not _CLASSIC.match(sh) or "LERPALL" in sh or (preflags or {}).get("NOALBEDOCORRECT") == "@Null":
+        return color_out
+    n = nt.nodes.new("ShaderNodeGroup")
+    n.node_tree, n.label = classic_color_group(), CLASSIC_GROUP
+    n.inputs["Car Paint"].default_value = 1.0 if "CARBODYPAINT" in sh else 0.0
+    nt.links.new(color_out, n.inputs["Color"])
+    return n.outputs["Color"]
+
+
+def gmt_look(mat, gm, bsdf, image_nodes):
+    """Gloss, specular map, reflection and normal map of the older car shaders, as far as the GMT tells them: the
+    exponent of the highlight is in the material block, the maps are recognised by shader name and _S / _B ending."""
+    nt, sh = mat.node_tree, gm.shader.upper()
+    if "SPEC" not in sh and "CARBODY" not in sh:
+        return
+    bsdf.inputs["Roughness"].default_value = min(1.0, (2.0 / (max(gm.spec_power, 1.0) + 2.0)) ** 0.25)
+    maps = {}
+    for n, name in image_nodes[1:]:
+        if n.image is not None and not n.image.get("gmt_missing"):
+            maps.setdefault(os.path.splitext(name)[0].upper()[-2:], n)
+    spec, bump = maps.get("_S"), maps.get("_B")
+    half = nt.nodes.new("ShaderNodeMath")
+    half.operation, half.inputs[0].default_value, half.inputs[1].default_value = "MULTIPLY", 0.5, 0.5
+    half.location = (-200, 60)
+    if spec is not None:
+        nt.links.new(spec.outputs["Color"], half.inputs[0])
+    nt.links.new(half.outputs[0], bsdf.inputs["Specular IOR Level"])
+    if "REFLECT" in sh or "CARBODYPAINT" in sh:              # albedo alpha x specular map x (0.1 + (1 - cos)^5)
+        refl = nt.nodes.new("ShaderNodeMath")
+        refl.operation, refl.inputs[0].default_value, refl.inputs[1].default_value = "MULTIPLY", 1.0, 1.0
+        refl.location = (-200, -100)
+        first = image_nodes[0][0]
+        if first.image is not None and not first.image.get("gmt_missing"):
+            first.image.alpha_mode = "CHANNEL_PACKED"
+            nt.links.new(first.outputs["Alpha"], refl.inputs[0])
+        if spec is not None:
+            nt.links.new(spec.outputs["Color"], refl.inputs[1])
+        nt.links.new(refl.outputs[0], bsdf.inputs["Coat Weight"])
+        bsdf.inputs["Coat IOR"].default_value, bsdf.inputs["Coat Roughness"].default_value = 1.92, 0.03
+    if bump is not None and ("BUMP" in sh or "CARBODYPAINT" in sh):
+        bump.image.colorspace_settings.name = "Non-Color"
+        dec, nm = nt.nodes.new("ShaderNodeGroup"), nt.nodes.new("ShaderNodeNormalMap")
+        dec.node_tree = normal_decode_group()
+        dec.location, nm.location = (-200, -300), (-20, -300)
+        dec.inputs["Flip Green"].default_value = 1.0
+        nt.links.new(bump.outputs["Color"], dec.inputs["Color"])
+        nt.links.new(dec.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+
+
 def _count(preflags, flag, default):
     try:
         return int(preflags.get(flag, default))
@@ -761,6 +1024,21 @@ def emissive_strength(mdef, night, scale):
     return max(0.0, float(v)) / 3.14159265 * scale if isinstance(v, (int, float)) else 0.0
 
 
+def with_livery(mdef, tex):
+    """Copy of a material definition with the textures its car livery adds: {slot: texture}."""
+    if not tex:
+        return mdef
+    d = {k: v for k, v in mdef.items() if k != "textures"}
+    old = [dict(t) for t in mdef.get("textures") or []]
+    todo = {k.lower(): (k, v) for k, v in tex.items()}
+    for t in old:
+        hit = todo.pop(str(t.get("Name", "")).lower(), None)
+        if hit:
+            t["Texture"], t["inactive"], t["runtime"] = hit[1], False, False
+    d["textures"] = old + [{"Name": k, "Texture": v} for k, v in todo.values()]
+    return d
+
+
 def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, road_details=True, night=False,
                    emission_scale=0.03, frame=-1):
     """Create (or, with mat=..., rebuild in place) a preview node tree from a material JSON.
@@ -830,7 +1108,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
     glow_mask = preflags.get("EMISSIVEMAP") not in (None, "@Undef")
     maps = {}
     terrain, road = str(sh).upper() == "L2IBLTERRAIN", str(sh).upper() in ROAD_SHADERS
-    grouped = TERRAIN_SLOTS if terrain else ROAD_SLOTS if road else ()
+    body = str(sh).upper() == BODY_SHADER
+    grouped = TERRAIN_SLOTS if terrain else ROAD_SLOTS if road else BODY_SLOTS if body else ()
     slot_nodes, mix_b = {}, None
     textures = [t for t in (mdef.get("textures") or []) if t.get("Texture") and not t.get("runtime")
                 and not t.get("inactive") and not str(t.get("Name", "")).startswith(":")]
@@ -849,7 +1128,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
         path = path or first_frame(finder, tname, tex_exts)
         img = None
         data = (any(w in str(t.get("StageType", "")).upper() for w in ("LINEAR", "BUMPMAP"))
-                or "normal" in slot.lower())
+                or "normal" in slot.lower() or (body and slot.lower() != "albedospec"))
         if path:
             try:
                 img = _load_image(path, data)
@@ -903,6 +1182,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
         _terrain_nodes(mat, bsdf, slot_nodes, mix_b, preflags, cb, flip_green)
     if road and "albedomap" in slot_nodes:
         _road_nodes(mat, bsdf, slot_nodes, mdef, preflags, cb, flip_green, road_details)
+    if body and "albedospec" in slot_nodes:
+        _body_nodes(mat, bsdf, out, slot_nodes, mdef, emission_scale)
     if albedo and bsdf:
         node, sl = albedo
         node.location = (-500, 300)
@@ -921,6 +1202,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
             rough_out = node.outputs["Alpha"]
         if rough_out is not None:
             links.new(rough_out, bsdf.inputs["Roughness"])
+        color = classic_node(nt, color, sh, preflags)
         tint = albedo_tint(cb)
         if tint:
             tn = tint_node(nt, color, tint)

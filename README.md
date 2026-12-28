@@ -25,6 +25,8 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - **Terrain (L2IBLTERRAIN)**: the preview blends all albedo and normal maps like the shader does, with splatter map, splatter overlay, mix map, pattern map and vertex colours. Changing `MixMapBias`, `PatternStrength`, UV scales and so on in the material panel shows the result at once. Not shown: light shining through (translucency), the darkening of sky light by the splatter alpha, and blending modes that are switched on by `SPLATTERPATTERNUNIQUE` or `PATTERNALBEDOBLENDS`.
 - **Merge Vertices** (on by default): vertices with the same position become one Blender vertex, so the mesh is connected and easy to edit. Normals, UVs and colours stay per corner, and the two sides of double sided cards stay separate. Turn it off to get exactly the vertices stored in the GMT.
 - The JSON preview is made of ordinary nodes, so it is also used by Eevee and Cycles renders. The box *Preview (all materials)* in the material panel switches the **Road Details** (rubber and dust of the `roadDetailsMap`) and **Night Lights** (materials with `EMISSIVEMODE` Night) and sets the brightness of glowing materials. **Preview Frame** chooses the picture of an animated texture, e.g. red or green for a pit light. These settings never change the JSON.
+- **Cars**: *File → Import → rFactor 2 Vehicle (.veh / .gen)*, or drop the file into the 3D View. A VEH brings the livery and its material JSON. Options: detail level, viewing distance (LOD), GenString, cockpit view meshes, collision and shadow meshes, place at the 3D cursor. The car's GMTs and textures must lie in folders (as in ModDev); MAS archives are not opened. Move the car with its empty. It is not part of the track: GMT and SCN exports of the track skip it.
+- **Material editor**: 3D View sidebar (N) → tab *rF2 Materials*, with a panel for the track and one for cars. Choose a material in the list (or with *Material of Active Object*); the page below is laid out like rFactor 2's own Material Editor and every change is visible at once. *Save To /ModDev* writes the JSON to its source, for cars next to the VEH under the livery's name; the previous file is kept as `.bak`.
 - **Road details (RDT) in one place**: 3D View sidebar (N) → tab *rFactor 2*. All materials with a `roadDetailsMap` are listed with dust strength and colour, rubber colour, pattern scale and the RealRoad switches; changes show up in the preview at once. The buttons next to a material select its objects, copy its values to all others or remove the map. Road and kerb materials without the map are listed below and can be switched on. Export the JSONs to use the changes in rF2.
 - **rF2 Scene** (sidebar tab *rFactor 2*): shows or hides all non-render objects, the AIW lines and the cameras with one click each.
 - **Sky and Sun** (panel *rF2 Scene*, also a checkbox in the SCN import): creates sky and sun light for the chosen time. Place, date and start time are read from the GDB file. *North* turns the path of the sun, because the north direction of a track is often not stated in its files. The sky is a clear one without clouds and not the sky of rF2.
@@ -69,7 +71,7 @@ Material JSONs are only written for materials that have one (imported from the M
 - Max. **65,535 vertices per GMT** (16-bit indices in the format).
 - **MAS archives** are not read; GMTs must be unpacked.
 - The JSON preview in Blender is an approximation of the rF2 shaders.
-- Shader templates exist only for shaders found in the loaded track or in `shader_templates.json` (L2DIFFUSET0, L2IBLROAD, L2IBLCURB, L2IBLTERRAIN, L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2DIGITALFLAGEMISSIVE, L2DASHBOARD, L2HIGHLUMSUN, L2MULTIGRASS, L2TRACKSIDELIVETVMONITOR). The bundled templates contain the shader structure with neutral default values; templates from the loaded track's MaterialPath take precedence.
+- Shader templates exist only for shaders found in the loaded track or in `shader_templates.json` (L2DIFFUSET0, L2IBLCARBODY, L2IBLROAD, L2IBLCURB, L2IBLTERRAIN, L2IBLSTANDARD, L2IBLSTANDARDBLEND, L2DIGITALFLAGEMISSIVE, L2DASHBOARD, L2HIGHLUMSUN, L2MULTIGRASS, L2TRACKSIDELIVETVMONITOR). The bundled templates contain the shader structure with neutral default values; templates from the loaded track's MaterialPath take precedence.
 
 ## Verification tools
 Run without Blender, `numpy` required:
@@ -91,6 +93,9 @@ They read the files, rewrite them in memory and compare the result with the orig
 | `rf2_matjson.py` | JSON storage, editor panel, shader switching |
 | `rf2_jsonfmt.py` | JSON writer in rF2 Material Editor format |
 | `ac_kn5.py`, `ac_convert.py`, `ac_import.py` | KN5/KSANIM readers, conversion to bones and ANM keys, import operator |
+| `rf2_vehicle.py` | VEH and GEN parser, livery textures and JSONs |
+| `rf2_editor.py` | sidebar panels of the material editor |
+| `rf2_editor_schema.json` | flags, parameters, ranges and defaults per shader |
 | `rf2_materials.py` | preview nodes from JSON |
 | `rf2_aiw.py`, `rf2_cam.py`, `rf2_lines.py` | AIW, cameras, display of their lines and zones |
 | `rf2_sky.py` | sky and sun |

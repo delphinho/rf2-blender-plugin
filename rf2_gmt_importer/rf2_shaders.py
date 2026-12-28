@@ -7,6 +7,10 @@ its slot id (TexChannel), whether it is a colour (sRGB) map and the engine defau
 `verified=False` marks details that could not be confirmed from a real file yet.
 """
 
+import copy
+import functools
+import json
+import os
 from dataclasses import dataclass
 
 
@@ -88,6 +92,17 @@ SHADERS = {
         Slot("albedoRoughDMap", "Albedo + Rough D", "", "ALBEDODUV", "AlbedoD", 9, True, suffixes=("albr", "alba")),
         Slot("emissiveMap", "Emissive", "EMISSIVEMAP", "EMISSIVEUV", "", -1, True, verified=False),
     ),
+    "L2IBLCARBODY": (
+        Slot("albedoSpec", "Albedo + Specular", chan=0, srgb=True),
+        Slot("damage", "Damage", chan=1, srgb=True, suffixes=("damage",)),
+        Slot("region", "Region Map", chan=2, suffixes=("region",)),
+        Slot("aoSpecMask", "AO / Specular Mask", chan=3, suffixes=("aos",)),
+        Slot("damageNormalMap", "Damage Normal", chan=5),
+        Slot("metalFlakes", "Metal Flakes", chan=7),
+        Slot("refMapper", "Reflections (engine)", runtime="CUBICMAPPER"),
+        Slot("raindropTexture", "Raindrop (engine)", runtime="RAINDROPMAP"),
+        Slot("irradSpecular", "Specular probe (engine)", runtime="IRRADIANCE"),
+    ),
     # older shaders: no map flags and no ":<chan>" placeholders
     "L2DIFFUSET0": (Slot("sTex0", "Diffuse", srgb=True, suffixes=("alb", "d")),),
     "L2DASHBOARD": (Slot("sTex0", "Texture", srgb=True),),
@@ -106,6 +121,65 @@ SHADERS = {
         Slot("sMultiPattern", "Multi pattern"),
     ),
 }
+
+# ---------------------------------------------------------------------------
+# what the Material Editor offers per shader: flags with their names and values, parameters with range and default
+# ---------------------------------------------------------------------------
+
+_schema = {}
+
+
+def schema(shader):
+    if not _schema:
+        with open(os.path.join(os.path.dirname(__file__), "rf2_editor_schema.json"), encoding="utf-8") as fh:
+            _schema.update(json.load(fh))
+    return _schema.get(str(shader or "").upper()) or {"flags": [], "params": {}}
+
+
+@dataclass(frozen=True)
+class Flag:
+    label: str
+    default: str
+    values: tuple
+    first: bool = False       # starts a new group
+
+
+@functools.lru_cache(None)
+def flag_info(shader):
+    """{flag: Flag} in the order of the Material Editor."""
+    return {f[0]: Flag(f[1], f[2], tuple(f[3]), len(f) > 4) for f in schema(shader)["flags"]}
+
+
+def _is_value(p):
+    """A parameter ({"r": range, "d": default}) and not a group of parameters."""
+    return all(k in ("r", "d") for k in p)
+
+
+def param_info(shader, path):
+    """Members of a parameter group, e.g. ("cbParameters", "Groove")."""
+    p = schema(shader)["params"]
+    for k in path:
+        p = p.get(k)
+        if not isinstance(p, dict) or _is_value(p):
+            return {}
+    return p
+
+
+def param_range(p):
+    return p.get("r") if p and _is_value(p) else None
+
+
+def defaults(p):
+    """Default of a parameter, or of a whole group; None if the shader does not tell one."""
+    if _is_value(p):
+        return copy.deepcopy(p.get("d"))
+    out = {k: defaults(v) for k, v in p.items()}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def group_defaults(shader, path):
+    return defaults(param_info(shader, path)) or {}
+
 
 # terrain: the number of maps in use is stored as a count instead of one flag per map
 TERRAIN_COUNTS = {

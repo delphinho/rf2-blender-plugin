@@ -345,6 +345,13 @@ def load_anm_on(rig, path, scene, action_cache=None, scale=1.0):
     return act
 
 
+def fcurves(act):
+    for layer in act.layers:
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", ()):
+                yield from bag.fcurves
+
+
 def _action_bones(act):
     """Pose bone names an Action animates."""
     names = set()

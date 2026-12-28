@@ -15,7 +15,7 @@ from bpy.types import Operator
 
 from . import gmt_format as G
 from . import rf2_anim
-from . import rf2_materials
+from . import rf2_materials, rf2_vehicle
 from . import rf2_matjson as MJ
 from . import rf2_scn
 
@@ -745,6 +745,8 @@ class EXPORT_OT_rf2_gmt(Operator):
             obs = [o for o in context.view_layer.objects if o.visible_get()]
         else:
             obs = context.scene.objects
+        if self.scope != "SELECTED" and context.scene.get("rf2_scn_text"):
+            obs = [o for o in obs if not rf2_vehicle.is_car(o)]     # a car on a track is only there to look at
         return [o for o in obs if o.type == "MESH" and not o.get("rf2_helper")]
 
     def _backup(self, path):
@@ -758,7 +760,7 @@ class EXPORT_OT_rf2_gmt(Operator):
         if to_folder and not os.path.isdir(folder):
             self.report({"ERROR"}, "Choose a valid output folder")
             return {"CANCELLED"}
-        with rf2_anim.rest_pose(context):      # the bind pose is exported, not the animation frame
+        with rf2_vehicle.at_origin(context.scene), rf2_anim.rest_pose(context):      # the bind pose is exported, not the animation frame
             return self._execute(context)
 
     def _execute(self, context):
@@ -766,7 +768,8 @@ class EXPORT_OT_rf2_gmt(Operator):
         folder = bpy.path.abspath(self.directory) if self.directory else ""
         to_folder = self.target == "FOLDER"
         scope = self._objects(context)
-        all_mesh = [o for o in scene.objects if o.type == "MESH" and not o.get("rf2_helper")]
+        all_mesh = [o for o in scene.objects if o.type == "MESH" and not o.get("rf2_helper")
+                    and (o in scope or not rf2_vehicle.is_car(o))]
         stext = _scn_text(scene)
         reserved = [sp.name for sp in rf2_scn.parse_spans(stext)] if stext else []
         plans_all = make_plans(all_mesh, self.apply_renames, self.rename_gmt, reserved)
@@ -852,7 +855,9 @@ class EXPORT_OT_rf2_gmt(Operator):
 
         # ---------------- SCN ----------------
         if self.export_scn and scene.get("rf2_scn_text"):
-            new_text, stats = build_scn(scene, plans_all, plans_scope, self.remove_deleted)
+            new_text, stats = build_scn(scene, [p for p in plans_all if not rf2_vehicle.is_car(p.ob)],
+                                        [p for p in plans_scope if not rf2_vehicle.is_car(p.ob)],
+                                        self.remove_deleted)
             if new_text is None:
                 failed.append("SCN: %s" % stats)
             else:
@@ -895,7 +900,7 @@ class EXPORT_OT_rf2_gmt(Operator):
         elif self.export_gmt:
             # no SCN in this scene: offer Instance entries for new objects as a text block
             snippets = [_scn_snippet(p.instance, p.gmt_file, _new_instance_props(p.ob), p.ob)
-                        for p in plans_scope if p.is_new]
+                        for p in plans_scope if p.is_new and not rf2_vehicle.is_car(p.ob)]
             if snippets:
                 txt = bpy.data.texts.get("rf2_scn_additions") or bpy.data.texts.new("rf2_scn_additions")
                 txt.write("".join(snippets))
@@ -922,7 +927,7 @@ class OBJECT_OT_rf2_reset_tracking(Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        with rf2_anim.rest_pose(context):
+        with rf2_vehicle.at_origin(context.scene), rf2_anim.rest_pose(context):
             return self._run(context)
 
     def _run(self, context):
@@ -945,7 +950,7 @@ class OBJECT_OT_rf2_select_modified(Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        with rf2_anim.rest_pose(context):
+        with rf2_vehicle.at_origin(context.scene), rf2_anim.rest_pose(context):
             return self._run(context)
 
     def _run(self, context):

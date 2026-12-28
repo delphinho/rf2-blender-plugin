@@ -16,12 +16,12 @@ import time
 from struct import error as struct_error
 
 import bpy
-from bpy.props import BoolProperty, CollectionProperty, FloatProperty, StringProperty
+from bpy.props import BoolProperty, CollectionProperty, EnumProperty, FloatProperty, StringProperty
 from bpy.types import Operator, OperatorFileListElement
 from bpy_extras.io_utils import ImportHelper
 
 from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, rf2_rdt, ac_import
-from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen
+from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen, rf2_vehicle, rf2_editor
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 
@@ -156,6 +156,7 @@ def _json_albedo_fallback(mat, mdef, finder):
 def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_green=True,
                   json_preview=False):
     mdef = matlib.get(gm.name) if matlib is not None else None
+    livery = matlib if isinstance(matlib, rf2_vehicle.Livery) else None
     if mdef is not None:
         # the JSON is always stored losslessly; json_preview only decides how it looks in Blender
         key = ("json", gm.name.upper())
@@ -163,17 +164,20 @@ def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_gree
         if mat is None:
             if json_preview:
                 mat = rf2_materials.build_material(
-                    mdef, finder, TEX_EXTS, missing if missing is not None else set(), flip_green,
+                    rf2_materials.with_livery(mdef, livery.textures(gm)) if livery else mdef, finder, TEX_EXTS,
+                    missing if missing is not None else set(), flip_green,
                     **rf2_matjson.preview_options(bpy.context.scene))
                 mat["rf2_preview"] = True
             else:
-                mat = _gmt_material(gm, finder, alpha)
+                mat = _gmt_material(gm, finder, alpha, livery)
                 _json_albedo_fallback(mat, mdef, finder)
             mat["gmt_name"] = gm.name
             mat["gmt_textures"] = ";".join(gm.textures)
             rf2_matjson.attach_json(mat, mdef["_raw"], mdef["_path"])
             rf2_matjson.build_entries(mat)
             rf2_matjson.set_cutout_silently(mat, rf2_materials.json_cutout(mdef))
+            if livery:
+                livery.tag(mat, gm)
             cache[key] = mat
         return mat
 
@@ -182,13 +186,15 @@ def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_gree
     mat = cache.get(key)
     if mat is not None:
         return mat
-    mat = _gmt_material(gm, finder, alpha)
+    mat = _gmt_material(gm, finder, alpha, livery)
+    if livery:
+        livery.tag(mat, gm)
     rf2_matjson.set_cutout_silently(mat, gm.cutout)
     cache[key] = mat
     return mat
 
 
-def _gmt_material(gm, finder, alpha):
+def _gmt_material(gm, finder, alpha, livery=None):
     name = gm.name or "GMT_Material"
     mat = bpy.data.materials.new(name)
     mat["gmt_name"] = gm.name
@@ -201,7 +207,11 @@ def _gmt_material(gm, finder, alpha):
     if bsdf is not None:
         bsdf.inputs["Roughness"].default_value = 0.8
 
+    skin = livery.livery_file(gm.name) if livery else None
+    nodes = []
     for slot, tname in enumerate(gm.textures):
+        if slot == 0 and skin:
+            tname = os.path.basename(skin)
         path = finder.find(tname, TEX_EXTS) or rf2_materials.first_frame(finder, tname, TEX_EXTS)
         node = nt.nodes.new("ShaderNodeTexImage")
         node.location = (-450, 300 - slot * 300)
@@ -215,15 +225,18 @@ def _gmt_material(gm, finder, alpha):
             img = bpy.data.images.get(tname) or bpy.data.images.new(tname, 8, 8)
             img["gmt_missing"] = True
             node.image = img
+        nodes.append((node, tname))
         if slot == 0 and bsdf is not None:
-            nt.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
-            if alpha and gm.cutout:
+            nt.links.new(rf2_materials.classic_node(nt, node.outputs["Color"], gm.shader), bsdf.inputs["Base Color"])
+            if alpha and (gm.cutout or gm.blended):
                 nt.links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
                 if hasattr(mat, "surface_render_method"):
                     mat.surface_render_method = "DITHERED"
                 elif hasattr(mat, "blend_method"):
                     mat.blend_method = "HASHED"
         # further texture stages (normal/detail maps) are added but left unconnected
+    if livery and bsdf is not None and nodes:
+        rf2_materials.gmt_look(mat, gm, bsdf, nodes)
     return mat
 
 
@@ -314,7 +327,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
             gm = gmesh.materials[mi]
             matlib = opts.matlib
             if matlib is None or matlib.get(gm.name) is None:
-                for t in gm.textures:
+                own = isinstance(matlib, rf2_vehicle.Livery) and matlib.livery_file(gm.name)
+                for t in gm.textures[1 if own else 0:]:
                     if (finder.find(t, TEX_EXTS) is None and not t.upper().startswith("_DEFTEX")
                             and rf2_materials.first_frame(finder, t, TEX_EXTS) is None):
                         missing.add(t)
@@ -847,6 +861,147 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         return {"FINISHED"} if objs else {"CANCELLED"}
 
 
+class IMPORT_OT_rf2_vehicle(Operator, ImportHelper, _CommonProps):
+    """Import a car from its VEH file (with livery) or GEN file. The car's GMTs must lie in folders, not in a MAS"""
+    bl_idname = "import_scene.rf2_vehicle"
+    bl_label = "Import rFactor 2 Vehicle"
+    bl_options = {"REGISTER", "UNDO", "PRESET"}
+
+    filename_ext = ".veh"
+    filter_glob: StringProperty(default="*.veh;*.gen", options={"HIDDEN"})
+    detail: EnumProperty(
+        name="Detail", default="MAX",
+        items=[(d, n, "") for d, n in zip(rf2_vehicle.DETAIL, ("Maximum", "High", "Medium", "Low"))],
+        description="Car detail setting of the game: chooses the <MAX>, <HIGH>, <MED> or <LOW> lines of the GEN")
+    distance: FloatProperty(
+        name="Viewing Distance", default=0.0, min=0.0, subtype="DISTANCE",
+        description="Meshes the game shows at this distance (LODIn / LODOut). 0 = the best meshes")
+    genstring: StringProperty(
+        name="GenString", default="",
+        description="Replaces the GenString of the VEH (chooses parts such as rims). Empty = as in the VEH")
+    cockpit: BoolProperty(
+        name="Cockpit View Meshes", default=False,
+        description="Also the COCKPIT instance, which the game shows only to the driver (hidden collection)")
+    helpers: BoolProperty(
+        name="Collision and Shadow Meshes", default=False,
+        description="Also meshes the game does not draw as such: collision body, ambient shadows (hidden collection)")
+    at_cursor: BoolProperty(
+        name="Place at 3D Cursor", default=True,
+        description="The car stands with its tyres on the 3D cursor. Off: where its GMTs are")
+
+    def draw(self, context):
+        layout = self.layout
+        for p in ("detail", "distance", "genstring", "cockpit", "helpers", "at_cursor"):
+            layout.prop(self, p)
+        self.draw_common(layout)
+
+    def execute(self, context):
+        path = self.filepath
+        folder = os.path.dirname(os.path.abspath(path))
+        try:
+            veh = {}
+            gen = path
+            if path.lower().endswith(".veh"):
+                veh = rf2_vehicle.parse_veh(rf2_vehicle.read_text(path))
+                gen = rf2_vehicle.find_file(veh.get("graphics", ""), folder) if veh.get("graphics") else None
+                if gen is None:
+                    self.report({"ERROR"}, "Graphics file %s not found (inside a MAS archive?)"
+                                % (veh.get("graphics") or "of this VEH"))
+                    return {"CANCELLED"}
+            insts, paths, mas = rf2_vehicle.parse_gen(rf2_vehicle.read_text(gen),
+                                                      self.genstring or veh.get("genstring", ""), self.detail)
+        except OSError as ex:
+            self.report({"ERROR"}, str(ex))
+            return {"CANCELLED"}
+        jobs = [j for j in rf2_vehicle.parts(insts, self.distance)
+                if j[3] == "car" or self.cockpit and j[3] == "cockpit" or self.helpers and j[3] == "helper"]
+        dirs = rf2_vehicle.search_dirs(paths, os.path.dirname(gen), folder)
+        opts = _collect_opts(self)
+        finder = _FileFinder([opts.texture_dir] + dirs)
+        found = [(ins, finder.find(fn), fn, at, kind) for ins, fn, at, kind in jobs]
+        lost = [f[2] for f in found if not f[1]]
+        if not jobs or len(lost) == len(jobs):
+            self.report({"ERROR"}, "None of the %d meshes of this car lies in a folder%s" % (
+                len(jobs), " - they are inside a MAS archive, which can't be read" if mas else ""))
+            return {"CANCELLED"}
+        opts.matlib = rf2_vehicle.Livery(veh, folder, dirs, finder)
+
+        name = os.path.splitext(os.path.basename(path))[0]
+        root_coll = bpy.data.collections.new(name)
+        (context.collection or context.scene.collection).children.link(root_coll)
+        colls = {"car": root_coll}
+        root = bpy.data.objects.new(name, None)
+        root.empty_display_type, root.empty_display_size = "ARROWS", 1.0
+        root[rf2_vehicle.ROOT], root["rf2_helper"] = name, True
+        root["rf2_vehicle_file"] = os.path.abspath(path)
+        root_coll.objects.link(root)
+
+        t0, cache, missing, objs, failed = time.time(), {}, set(), [], []
+        wm = context.window_manager
+        wm.progress_begin(0, len(found))
+        for i, (ins, p, fn, at, kind) in enumerate(found):
+            wm.progress_update(i)
+            if not p:
+                continue
+            if kind not in colls:
+                c = colls[kind] = bpy.data.collections.new("%s_%s" % (name, {"helper": "nonrender"}.get(kind, kind)))
+                root_coll.children.link(c)
+                c.hide_render = True
+            try:
+                ob = import_gmt_file(p, context, colls[kind], opts, cache, finder,
+                                     obj_name=os.path.splitext(fn)[0], missing=missing)
+            except (gmt_format.GMTError, OSError, ValueError) as ex:
+                failed.append("%s: %s" % (fn, ex))
+                continue
+            ob[rf2_vehicle.CAR], ob["rf2_vehicle_instance"] = name, ins.name
+            ob["scn_Moveable"] = "True"
+            if ins.anims:
+                ob["scn_anims"] = "\n".join("AnimFile=" + a for a in ins.anims)
+            objs.append(ob)
+        wm.progress_end()
+        context.view_layer.update()
+        for ob in [o for o in objs if o.get("gmt_bones")] if opts.skeleton else []:
+            self._driver(context, ob, finder, opts, failed)
+        for ob in objs:
+            top = ob if ob.parent is None else ob.parent
+            top.parent = root
+        if self.at_cursor and objs:
+            shown = [o for o in objs if o.users_collection[0] is root_coll]
+            root.location = context.scene.cursor.location
+            root.location.z -= rf2_vehicle.ground_height(shown)
+        for kind, c in colls.items():
+            if kind != "car":
+                c.hide_viewport = True
+        _select(context, [root])
+        _report_missing(self, missing)
+        for f in failed:
+            self.report({"WARNING"}, f)
+        if lost:
+            self.report({"WARNING"}, "%d GMT file(s) not found%s: %s" % (
+                len(lost), " (packed in MAS archives?)" if mas else "", ", ".join(lost[:6])))
+        self.report({"INFO"}, "Imported %s: %d mesh(es) in %.1fs" % (name, len(objs), time.time() - t0))
+        return {"FINISHED"} if objs else {"CANCELLED"}
+
+    def _driver(self, context, ob, finder, opts, failed):
+        """Skeleton for an animated part. Steering animations stop with the wheel straight."""
+        for fn in rf2_anim.anim_files(ob):
+            path = finder.find(fn)
+            if not path:
+                continue
+            try:
+                import base64
+                names = gmt_format.bone_names(base64.b64decode(ob["gmt_bones"]))
+                rig = rf2_anim.build_armature(context, ob, scale=opts.scale,
+                                              parents=rf2_anim.anm_parents(rf2_anim.read_anm(path), names))
+                rig[rf2_vehicle.CAR] = ob[rf2_vehicle.CAR]
+                rig.show_in_front, rig.hide_viewport = False, True
+                act = rf2_anim.load_anm_on(rig, path, context.scene, {}, opts.scale)
+                rf2_vehicle.straight_pose(rig, act)
+            except (ValueError, OSError, RuntimeError, struct_error) as ex:
+                failed.append("%s: %s" % (fn, ex))
+            return
+
+
 def _add_rigs(op, context, objs, anm_finder, opts):
     """Armature for every animated mesh; ANM files of its SCN instance loaded as Actions."""
     cache, actions, missing, failed, n = {}, [], set(), [], 0
@@ -930,6 +1085,7 @@ def menu_object(self, context):
 def menu_import(self, context):
     self.layout.operator(IMPORT_OT_rf2_gmt.bl_idname, text="rFactor 2 GMT (.gmt)")
     self.layout.operator(IMPORT_OT_rf2_scn.bl_idname, text="rFactor 2 Scene (.scn)")
+    self.layout.operator(IMPORT_OT_rf2_vehicle.bl_idname, text="rFactor 2 Vehicle (.veh / .gen)")
     self.layout.operator(rf2_aiw.IMPORT_OT_rf2_aiw.bl_idname, text="rFactor 2 AI Waypoints (.aiw)")
     self.layout.operator(rf2_cam.IMPORT_OT_rf2_cam.bl_idname, text="rFactor 2 Cameras (.cam)")
     self.layout.operator(ac_import.IMPORT_OT_ac_kn5.bl_idname, text="Assetto Corsa Model for rFactor 2 (.kn5)")
@@ -946,11 +1102,22 @@ class IO_FH_rf2_gmt(bpy.types.FileHandler):
         return context.area is not None and context.area.type == "VIEW_3D"
 
 
-classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IO_FH_rf2_gmt,
+class IO_FH_rf2_vehicle(bpy.types.FileHandler):
+    bl_idname = "IO_FH_rf2_vehicle"
+    bl_label = "rFactor 2 Vehicle"
+    bl_import_operator = "import_scene.rf2_vehicle"
+    bl_file_extensions = ".veh;.gen"
+
+    @classmethod
+    def poll_drop(cls, context):
+        return context.area is not None and context.area.type == "VIEW_3D"
+
+
+classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IMPORT_OT_rf2_vehicle, IO_FH_rf2_gmt, IO_FH_rf2_vehicle,
            rf2_export.EXPORT_OT_rf2_gmt, rf2_export.OBJECT_OT_rf2_reset_tracking,
            rf2_export.OBJECT_OT_rf2_select_modified, rf2_export.OBJECT_OT_rf2_scn_prop_add,
            rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes + ac_import.classes + (
-           rf2_aiw.classes + rf2_cam.classes + rf2_rdtgen.classes)
+           rf2_aiw.classes + rf2_cam.classes + rf2_rdtgen.classes + rf2_editor.classes)
 track_props = rf2_cam.props + rf2_rdtgen.props
 
 
@@ -961,6 +1128,7 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Object.rf2_cam = bpy.props.PointerProperty(type=rf2_cam.RF2Camera)
     bpy.types.Scene.rf2_track_tools = bpy.props.PointerProperty(type=rf2_rdtgen.RF2TrackTools)
+    bpy.types.Scene.rf2_material_editor = bpy.props.PointerProperty(type=rf2_editor.RF2MaterialEditor)
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
     bpy.types.TOPBAR_MT_file_export.append(menu_export)
     bpy.types.VIEW3D_MT_object.append(menu_object)
@@ -972,6 +1140,7 @@ def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     del bpy.types.Object.rf2_cam
     del bpy.types.Scene.rf2_track_tools
+    del bpy.types.Scene.rf2_material_editor
     for c in reversed(track_props + classes):
         bpy.utils.unregister_class(c)
     rf2_rdt.unregister()
