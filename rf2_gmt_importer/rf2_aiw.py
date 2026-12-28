@@ -610,6 +610,7 @@ class VIEW3D_PT_rf2_aiw(Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "rFactor 2"
+    bl_order = 2
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):

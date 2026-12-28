@@ -313,6 +313,7 @@ class VIEW3D_PT_rf2_rdt(Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "rFactor 2"
+    bl_order = 1
 
     def draw(self, context):
         draw(self.layout, context)

@@ -15,6 +15,7 @@ from bpy_extras.io_utils import ExportHelper
 from mathutils import Vector
 
 from . import rf2_aiw as AI
+from . import rf2_cam as CAM
 from . import rf2_dds as DDS
 from . import rf2_lines as LN
 from . import rf2_matjson as MJ
@@ -28,7 +29,42 @@ def _thickness(self, context):
     LN.set_thickness(self.line_thickness)
 
 
+def _loose_nonrender():
+    """Objects with Render=False outside of the import's collection (switched by the user, copies)"""
+    colls = set(LN.nonrender_collections())
+    return [o for o in bpy.data.objects if o.type == "MESH" and str(o.get("scn_Render", "")).strip().lower() == "false"
+            and not colls & set(o.users_collection)]
+
+
+def show_nonrender(on):
+    for c in LN.nonrender_collections():
+        c.hide_viewport = not on
+    for o in _loose_nonrender():
+        o.hide_viewport = not on
+
+
+def _group_switch(find):
+    def get(self):
+        return any(not c.hide_viewport for c in find())
+
+    def put(self, on):
+        for c in find():
+            c.hide_viewport = not on
+    return get, put
+
+
+_aiw_get, _aiw_set = _group_switch(lambda: [c for c in (AI.collection(),) if c])
+_cam_get, _cam_set = _group_switch(lambda: [c for c in (CAM.collection(),) if c])
+
+
 class RF2TrackTools(PropertyGroup):
+    nonrender: BoolProperty(
+        name="Non-Render Objects", get=lambda s: any(not c.hide_viewport for c in LN.nonrender_collections())
+        or any(not o.hide_viewport for o in _loose_nonrender()), set=lambda s, v: show_nonrender(v),
+        description="Show objects that rF2 does not draw (Render=False): invisible walls, timing lines. They are "
+                    "exported either way")
+    show_aiw: BoolProperty(name="AIW", get=_aiw_get, set=_aiw_set, description="Show the AIW lines")
+    show_cam: BoolProperty(name="Cameras", get=_cam_get, set=_cam_set, description="Show the CAM cameras and zones")
     line_thickness: FloatProperty(name="Line Thickness", default=0.2, min=0.01, soft_max=5.0, unit="LENGTH",
                                   update=_thickness, description="Display only")
     road_names: StringProperty(
@@ -102,7 +138,7 @@ class Surface:
         return k
 
     def _kind(self, ob, slot):
-        if LN.is_helper(ob) or ob.hide_render or str(ob.get("rf2_role", "")) == "helper":
+        if LN.is_helper(ob) or LN.is_nonrender(ob):
             return SKIP
         mat = ob.material_slots[slot].material if slot < len(ob.material_slots) else None
         shader = str(mat.get("rf2_shader", "")) if mat else ""
@@ -522,11 +558,28 @@ class RF2_OT_rdtgen_names(Operator):
         return {"FINISHED"}
 
 
+class VIEW3D_PT_rf2_scene(Panel):
+    bl_label = "rF2 Scene"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "rFactor 2"
+    bl_order = 0
+
+    def draw(self, context):
+        st, col = context.scene.rf2_track_tools, self.layout.column(align=True)
+        col.label(text="Show")
+        for p, there in (("nonrender", True), ("show_aiw", AI.collection()), ("show_cam", CAM.collection())):
+            row = col.row(align=True)
+            row.enabled = bool(there)
+            row.prop(st, p, toggle=True, icon="HIDE_OFF" if getattr(st, p) else "HIDE_ON")
+
+
 class VIEW3D_PT_rf2_rdtgen(Panel):
     bl_label = "rF2 RDT Generator"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "rFactor 2"
+    bl_order = 4
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -559,4 +612,4 @@ class VIEW3D_PT_rf2_rdtgen(Panel):
 
 
 props = (RF2TrackTools,)
-classes = (EXPORT_OT_rf2_rdt, RF2_OT_rdtgen_names, VIEW3D_PT_rf2_rdtgen)
+classes = (VIEW3D_PT_rf2_scene, EXPORT_OT_rf2_rdt, RF2_OT_rdtgen_names, VIEW3D_PT_rf2_rdtgen)

@@ -2,6 +2,8 @@
 """Helper objects for AIW and CAM: line and circle meshes that are visible in every shading mode (geometry
 nodes turn edges into thin tubes) and are never exported as track geometry."""
 
+import re
+
 import bpy
 import numpy as np
 
@@ -12,6 +14,17 @@ ZONE_GROUP = "rF2 Camera Zones"
 
 def is_helper(ob):
     return bool(ob.get(HELPER))
+
+
+def nonrender_collections():
+    """Collections of the SCN import that hold the instances with Render=False"""
+    return [c for c in bpy.data.collections if re.search(r"_nonrender(\.\d+)?$", c.name) and not is_helper(c)]
+
+
+def is_nonrender(ob):
+    """Invisible walls, timing lines and so on: Render=False in the SCN, or not rendered in Blender"""
+    v = next((str(ob[k]) for k in ob.keys() if k.lower() in ("scn_render", "render")), "")
+    return v.strip().lower() in ("false", "0") or ob.hide_render or any(c.hide_render for c in ob.users_collection)
 
 
 def to_blender(p):

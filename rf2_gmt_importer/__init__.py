@@ -608,6 +608,13 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         description="Also import instances with Render=False (timing lines, collision helpers). "
                     "They are placed in a separate collection, hidden in renders")
 
+    load_aiw: BoolProperty(
+        name="AIW (Waypoints, Paths, Corridors)", default=True,
+        description="Also load the AIW file that lies next to the SCN")
+    load_cam: BoolProperty(
+        name="CAM (Cameras)", default=True,
+        description="Also load the CAM file that lies next to the SCN")
+
     locations_dir: StringProperty(
         name="Locations Folder", subtype="DIR_PATH", default="",
         description="Folder the SCN's SearchPath entries are relative to "
@@ -629,6 +636,30 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         layout.prop(self, "locations_dir", text="")
         self.draw_common(layout)
         layout.prop(self, "import_hidden")
+        box = layout.box()
+        box.label(text="Load as well")
+        box.prop(self, "load_aiw")
+        box.prop(self, "load_cam")
+
+    def _load_track_files(self, context, opts):
+        """AIW and CAM next to the SCN. Problems with them never stop the import of the track."""
+        for on, ext, mod in ((self.load_aiw, ".aiw", rf2_aiw), (self.load_cam, ".cam", rf2_cam)):
+            path = rf2_aiw.track_file(context.scene, ext) if on else ""
+            if not path:
+                continue
+            old = mod.collection()
+            if old is not None and os.path.normcase(old.get("rf2_%s_path" % ext[1:], "")) == os.path.normcase(
+                    os.path.abspath(path)):
+                self.report({"INFO"}, "%s is already loaded and was kept" % os.path.basename(path))
+                continue
+            if abs(opts.scale - 1.0) > 1e-9:
+                self.report({"WARNING"}, "%s not loaded: it needs an import scale of 1" % os.path.basename(path))
+                continue
+            try:
+                mod.build(context, path)
+                self.report({"INFO"}, "%s loaded" % os.path.basename(path))
+            except Exception as ex:
+                self.report({"WARNING"}, "%s not loaded: %s" % (os.path.basename(path), ex))
 
     def execute(self, context):
         scn_path = self.filepath
@@ -795,6 +826,10 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         self.report({"INFO"}, "Imported %d object(s) from %s in %.1fs%s" % (
             len(objs), os.path.basename(scn_path), time.time() - t0,
             " - added to %s" % os.path.basename(sc.get("rf2_scn_path", "")) if merging else ""))
+        if not merging:
+            self._load_track_files(context, opts)
+        if hidden_coll is not None:
+            hidden_coll.hide_viewport = True           # one click in the sidebar (rF2 Scene) shows them
         return {"FINISHED"} if objs else {"CANCELLED"}
 
 

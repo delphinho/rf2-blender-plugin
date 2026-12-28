@@ -252,9 +252,9 @@ def build(context, path):
 
 def show_zones(context, coll, mode, ob=None):
     keep = ob.rf2_cam.zones if is_cam(ob) else ob
-    for o in coll.all_objects:
-        if o.get("rf2_cam_zones"):
-            o.hide_viewport = not (mode == "ALL" or (mode == "ACTIVE" and o == keep))
+    # a fixed list: switching the visibility rebuilds all_objects while it is being read
+    for o in [o for o in coll.all_objects if o.get("rf2_cam_zones")]:
+        o.hide_viewport = not (mode == "ALL" or (mode == "ACTIVE" and o == keep))
 
 
 def _f(v):
@@ -704,6 +704,7 @@ class VIEW3D_PT_rf2_cam(Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "rFactor 2"
+    bl_order = 3
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
