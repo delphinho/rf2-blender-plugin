@@ -20,7 +20,7 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 ### Import
 - *File → Import → rFactor 2 GMT (.gmt)*: one or more GMTs, drag & drop works too.
 - *File → Import → rFactor 2 Scene (.scn)*: all instances of an SCN. The Locations folder (`ModDev\Locations`) is detected automatically or can be set in the dialog.
-- Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" additionally shows them as Blender materials (approximation, including BC5 normal maps whose blue channel is reconstructed).
+- Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" additionally shows them as Blender materials (approximation, including BC5 normal maps whose blue channel is reconstructed, and `AlbedoTint`).
 - **Merge Vertices** (on by default): vertices with the same position become one Blender vertex, so the mesh is connected and easy to edit. Normals, UVs and colours stay per corner, and the two sides of double sided cards stay separate. Turn it off to get exactly the vertices stored in the GMT.
 - **Alpha Cutout**: materials with the chroma key flag get their albedo alpha as a cutout mask in the preview.
 - Moveable objects (pivot/origin in the GMT header) are placed at their position; the object's location is written back as the pivot on export. LOD In is kept.

@@ -209,7 +209,7 @@ def available_templates(scene=None):
                 sh = j.get("shader") if isinstance(j, dict) else None
                 if sh and sh not in out:
                     j["name"] = ""
-                    for t in j.get("textures", []):
+                    for t in (j.get("textures") or []):
                         if not str(t.get("Texture", "")).startswith("_"):
                             t["Texture"] = ""
                     out[sh] = j
@@ -220,9 +220,9 @@ def switch_shader(old, template):
     """New JSON from template, keeping everything of the old material that still applies."""
     new = copy.deepcopy(template)
     new["name"] = old.get("name", "")
-    old_tex = {t.get("Name"): t for t in old.get("textures", [])}
+    old_tex = {t.get("Name"): t for t in (old.get("textures") or [])}
     new["textures"] = [copy.deepcopy(old_tex[t.get("Name")]) if t.get("Name") in old_tex else t
-                       for t in new.get("textures", [])]
+                       for t in (new.get("textures") or [])]
     # slots with different names but the same meaning (e.g. sTex0 -> albedoMap)
     for group in SLOT_ALIASES:
         src = next((old_tex[n] for n in old_tex if n.lower() in group and old_tex[n].get("Texture")), None)
@@ -232,8 +232,8 @@ def switch_shader(old, template):
             if str(t.get("Name", "")).lower() in group and not t.get("Texture"):
                 t["Texture"] = src["Texture"]
                 break
-    pf_old = old.get("preprocessorFlags", {})
-    for k in list(new.get("preprocessorFlags", {})):
+    pf_old = (old.get("preprocessorFlags") or {})
+    for k in list((new.get("preprocessorFlags") or {})):
         if k in pf_old:
             new["preprocessorFlags"][k] = pf_old[k]
 
@@ -245,7 +245,7 @@ def switch_shader(old, template):
                 elif type(v) is type(src[k]) or (isinstance(v, (int, float)) and isinstance(src[k], (int, float))):
                     if not isinstance(v, list) or len(v) == len(src[k]):
                         dst[k] = copy.deepcopy(src[k])
-    merge(new.get("parameters", {}), old.get("parameters", {}))
+    merge((new.get("parameters") or {}), (old.get("parameters") or {}))
     return new
 
 
@@ -260,10 +260,7 @@ def _albedo_image_node(mat):
     bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if bsdf is None:
         return None, None
-    inp = bsdf.inputs.get("Base Color")
-    if inp is not None and inp.is_linked and inp.links[0].from_node.type == "TEX_IMAGE":
-        return inp.links[0].from_node, bsdf
-    return None, bsdf
+    return rf2_materials.image_node_behind(bsdf.inputs.get("Base Color")), bsdf
 
 
 def apply_cutout_preview(mat, on):
@@ -541,10 +538,10 @@ def build_entries(mat):
         for key in ("shader", "srcBlend", "dstBlend", "sortOffset", "refName", "flags"):
             if key in d and key != "shader":
                 _add(st.entries, [key], "general", key, d[key], key)
-        for ti, t in enumerate(d.get("textures", [])):
+        for ti, t in enumerate((d.get("textures") or [])):
             for k, v in t.items():
                 _add(st.entries, ["textures", ti, k], "tex:%d" % ti, k, v, k, advanced=k not in _TEX_MAIN)
-        for k, v in d.get("preprocessorFlags", {}).items():
+        for k, v in (d.get("preprocessorFlags") or {}).items():
             _add(st.entries, ["preprocessorFlags", k], "flags", k, v, k)
 
         def walk(obj, path, section):
@@ -553,7 +550,7 @@ def build_entries(mat):
                     walk(v, path + [k], "param:" + "/".join(path[1:] + [k]))
                 else:
                     _add(st.entries, path + [k], section, k, v, k)
-        walk(d.get("parameters", {}), ["parameters"], "param:")
+        walk((d.get("parameters") or {}), ["parameters"], "param:")
         known = {"name", "shader", "srcBlend", "dstBlend", "sortOffset", "refName", "flags",
                  "textures", "preprocessorFlags", "parameters"}
         for k, v in d.items():
@@ -609,6 +606,25 @@ class RF2_OT_json_preview(Operator):
         missing = rebuild_preview(mat, context.scene)
         if missing:
             self.report({"WARNING"}, "Textures not found: %s" % ", ".join(sorted(missing)[:6]))
+        return {"FINISHED"}
+
+
+class RF2_OT_json_preview_all(Operator):
+    """Rebuild the preview nodes of every material that has a JSON. Meshes and JSON data stay untouched"""
+    bl_idname = "rf2.json_preview_all"
+    bl_label = "Update All Previews"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        mats = [m for m in bpy.data.materials if has_json(m)]
+        missing = set()
+        for m in mats:
+            missing |= rebuild_preview(m, context.scene) or set()
+        if missing:
+            self.report({"WARNING"}, "%d previews updated, textures not found: %s"
+                        % (len(mats), ", ".join(sorted(missing)[:6])))
+        else:
+            self.report({"INFO"}, "%d previews updated" % len(mats))
         return {"FINISHED"}
 
 
@@ -697,7 +713,7 @@ class RF2_OT_json_create(Operator):
                     break
         if img is not None:
             stem = os.path.splitext(os.path.basename(bpy.path.abspath(img.filepath) or img.name))[0]
-            for t in d.get("textures", []):
+            for t in (d.get("textures") or []):
                 if t.get("Name", "").lower() in ("albedomap", "stex0", "albedoroughamap", "albedoroughmap"):
                     t["Texture"] = stem
                     break
@@ -776,7 +792,7 @@ class RF2_OT_json_texture_pick(Operator):
     def execute(self, context):
         mat = _active_mat(context)
         d = get_json(mat)
-        if d is None or not (0 <= self.index < len(d.get("textures", []))):
+        if d is None or not (0 <= self.index < len((d.get("textures") or []))):
             return {"CANCELLED"}
         t = d["textures"][self.index]
         if SH.is_stub(t):
@@ -798,7 +814,7 @@ def _slot_items(self, context):
     d = get_json(mat) if mat else None
     items = []
     if d:
-        have = {str(t.get("Name", "")).lower() for t in d.get("textures", []) if not SH.is_stub(t)}
+        have = {str(t.get("Name", "")).lower() for t in (d.get("textures") or []) if not SH.is_stub(t)}
         for s in SH.slots(d.get("shader", "")):
             if s.runtime or s.key.lower() in have:
                 continue
@@ -851,7 +867,7 @@ class RF2_OT_json_texture_remove(Operator):
     def execute(self, context):
         mat = _active_mat(context)
         d = get_json(mat)
-        if d is None or not (0 <= self.index < len(d.get("textures", []))):
+        if d is None or not (0 <= self.index < len((d.get("textures") or []))):
             return {"CANCELLED"}
         SH.remove_texture(d, self.index)          # known slots become a ':<chan>' placeholder
         set_json(mat, d)
@@ -879,7 +895,7 @@ class RF2_OT_json_flag_add(Operator):
         d = get_json(mat)
         if d is None or not self.key.strip():
             return {"CANCELLED"}
-        pf = d.setdefault("preprocessorFlags", {})
+        pf = d.get("preprocessorFlags") or {}
         pf[self.key.strip().upper()] = self.value.strip()
         d["preprocessorFlags"] = dict(sorted(pf.items()))
         set_json(mat, d)
@@ -991,6 +1007,7 @@ class MATERIAL_PT_rf2_json(Panel):
         row = head.row(align=True)
         row.operator(RF2_OT_json_change_shader.bl_idname, icon="SHADING_RENDERED")
         row.operator(RF2_OT_json_preview.bl_idname, icon="FILE_REFRESH")
+        row.operator(RF2_OT_json_preview_all.bl_idname, text="All")
         row = head.row(align=True)
         row.operator(RF2_OT_json_export_active.bl_idname, icon="FILE_TICK")
         row.operator(RF2_OT_json_load_file.bl_idname, text="Load", icon="FILEBROWSER")
@@ -1019,11 +1036,11 @@ class MATERIAL_PT_rf2_json(Panel):
             for e in groups.get("general", []):
                 _draw_entry(box, e)
 
-        box = section("show_textures", "Textures (%d)" % len(d.get("textures", [])))
+        box = section("show_textures", "Textures (%d)" % len((d.get("textures") or [])))
         if box:
             box.prop(st, "show_advanced")
             sh = d.get("shader", "")
-            for ti, t in enumerate(d.get("textures", [])):
+            for ti, t in enumerate((d.get("textures") or [])):
                 if SH.is_stub(t) and not st.show_advanced:
                     continue
                 sub = box.box()
@@ -1072,7 +1089,7 @@ class MATERIAL_PT_rf2_json(Panel):
                         _draw_entry(box, e)
 
 
-classes = (RF2JsonEntry, RF2MaterialSettings, RF2_OT_json_refresh, RF2_OT_json_preview,
+classes = (RF2JsonEntry, RF2MaterialSettings, RF2_OT_json_refresh, RF2_OT_json_preview, RF2_OT_json_preview_all,
            RF2_OT_json_change_shader, RF2_OT_json_create, RF2_OT_json_load_file, RF2_OT_json_revert,
            RF2_OT_json_texture_pick, RF2_OT_json_texture_add, RF2_OT_json_texture_remove,
            RF2_OT_json_flag_add, RF2_OT_json_export_active, MATERIAL_PT_rf2_json)

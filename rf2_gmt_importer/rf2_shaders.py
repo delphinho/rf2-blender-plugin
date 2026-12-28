@@ -147,7 +147,7 @@ def update_map_flags(d, keys=None):
     pf = d.get("preprocessorFlags")
     if not isinstance(pf, dict):
         return {}
-    used = {str(t.get("Name", "")).lower() for t in d.get("textures", []) if texture_in_use(t)}
+    used = {str(t.get("Name", "")).lower() for t in (d.get("textures") or []) if texture_in_use(t)}
     only = None if keys is None else {str(k).lower() for k in keys}
     changed = {}
     for s in slots(sh):
@@ -197,7 +197,7 @@ def stub_entry(chan, srgb=False):
 def add_texture(d, key, texture=""):
     """Put a texture into slot `key`: reuse the slot's entry, else its ':<chan>' placeholder, else append."""
     sh = d.get("shader", "")
-    texs = d.setdefault("textures", [])
+    texs = d["textures"] = d.get("textures") or []
     s = slot(sh, key)
     like = next((t for t in texs if not is_stub(t) and not t.get("runtime")), None)
     for t in texs:
@@ -221,7 +221,7 @@ def add_texture(d, key, texture=""):
 
 def remove_texture(d, index):
     """Remove a slot: known slots become a ':<chan>' placeholder (as the game writes them)."""
-    texs = d.get("textures", [])
+    texs = (d.get("textures") or [])
     if not 0 <= index < len(texs):
         return
     t = texs[index]

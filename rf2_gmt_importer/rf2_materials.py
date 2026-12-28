@@ -20,7 +20,7 @@ NORMAL_GROUP = "rF2 Normal Decode"
 
 def albedo_entry(mdef):
     """The texture entry that carries the albedo (and the chroma-key cutout flag)."""
-    texs = [t for t in mdef.get("textures", []) if not t.get("runtime")]
+    texs = [t for t in (mdef.get("textures") or []) if not t.get("runtime")]
     for t in texs:
         if str(t.get("Name", "")).lower() in ALBEDO_SLOTS:
             return t
@@ -173,6 +173,40 @@ def _param(cb, *path, default=None):
     return default
 
 
+def albedo_tint(cb):
+    """AlbedoTint as a linear RGB factor, or None if it changes nothing. The rF2 shaders multiply the
+    linear albedo by tint * tint; L2IBLTERRAIN stores one number instead of a colour."""
+    for group in ("Material_Adjust", "Base_Material", "BaseMat"):
+        g = cb.get(group)
+        t = g.get("AlbedoTint") if isinstance(g, dict) else None
+        if isinstance(t, (int, float)) and not isinstance(t, bool):
+            t = [t, t, t]
+        if isinstance(t, list) and len(t) >= 3 and all(isinstance(x, (int, float)) for x in t[:3]):
+            rgb = tuple(float(x) * float(x) for x in t[:3])
+            return None if all(abs(x - 1.0) < 1e-6 for x in rgb) else rgb
+    return None
+
+
+def tint_node(nt, color_out, rgb):
+    """Multiply a colour output by a linear RGB factor; returns the tinted output."""
+    n = nt.nodes.new("ShaderNodeVectorMath")
+    n.operation = "MULTIPLY"
+    n.label = "AlbedoTint (squared, as in rF2)"
+    n.inputs[1].default_value = rgb
+    nt.links.new(color_out, n.inputs[0])
+    return n
+
+
+def image_node_behind(sock):
+    """The image node that feeds a socket, directly or through the tint node."""
+    if sock is None or not sock.is_linked:
+        return None
+    n = sock.links[0].from_node
+    if n.type == "VECT_MATH" and n.inputs[0].is_linked:
+        n = n.inputs[0].links[0].from_node
+    return n if n.type == "TEX_IMAGE" else None
+
+
 def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
     """Create (or, with mat=..., rebuild in place) a preview node tree from a material JSON."""
     if mat is None:
@@ -231,7 +265,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         uv_nodes[key] = out
         return out
 
-    textures = [t for t in mdef.get("textures", []) if t.get("Texture") and not t.get("runtime")
+    textures = [t for t in (mdef.get("textures") or []) if t.get("Texture") and not t.get("runtime")
                 and not t.get("inactive") and not str(t.get("Name", "")).startswith(":")]
     albedo = normal = None
     extra = []
@@ -271,7 +305,13 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
     if albedo and bsdf:
         node, sl = albedo
         node.location = (-500, 300)
-        links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+        color = node.outputs["Color"]
+        tint = albedo_tint(cb)
+        if tint:
+            tn = tint_node(nt, color, tint)
+            tn.location = (-200, 420)
+            color = tn.outputs["Vector"]
+        links.new(color, bsdf.inputs["Base Color"])
         src = str(mdef.get("srcBlend", "")).upper()
         if json_cutout(mdef) or "SRCALPHA" in src:
             links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
@@ -284,7 +324,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
                 pass
             links.new(node.outputs["Alpha"], bsdf.inputs["Roughness"])
         if "EMISSIVE" in str(mdef.get("shader", "")).upper() and "Emission Color" in bsdf.inputs:
-            links.new(node.outputs["Color"], bsdf.inputs["Emission Color"])
+            links.new(color, bsdf.inputs["Emission Color"])
             bsdf.inputs["Emission Strength"].default_value = 1.0
 
     if normal and bsdf:

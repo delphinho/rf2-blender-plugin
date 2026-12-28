@@ -15,6 +15,7 @@ from bpy.types import Operator
 
 from . import gmt_format as G
 from . import rf2_anim
+from . import rf2_materials
 from . import rf2_matjson as MJ
 from . import rf2_scn
 
@@ -330,11 +331,9 @@ def _first_texture(mat):
     # prefer the image connected to Base Color
     for n in nodes:
         if n.type == "BSDF_PRINCIPLED":
-            inp = n.inputs.get("Base Color")
-            if inp and inp.is_linked and inp.links[0].from_node.type == "TEX_IMAGE":
-                img = inp.links[0].from_node.image
-                if img:
-                    return img
+            tex = rf2_materials.image_node_behind(n.inputs.get("Base Color"))
+            if tex is not None and tex.image:
+                return tex.image
     for n in nodes:
         if n.type == "TEX_IMAGE" and n.image:
             return n.image
