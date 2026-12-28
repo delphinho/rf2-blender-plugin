@@ -336,7 +336,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
         layer = me.uv_layers.new(name=rf2_materials.UV_LAYER_NAMES[k])
         layer.data.foreach_set("uv", np.ascontiguousarray(uv[corner], dtype=np.float32).ravel())
 
-    if opts.vertex_colors and not np.all(gmesh.colors == 1.0):
+    terrain = any(m is not None and m.get("rf2_shader") == "L2IBLTERRAIN" for m in me.materials)
+    if opts.vertex_colors and (terrain or not np.all(gmesh.colors == 1.0)):
         if weld:
             ca = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
             ca.data.foreach_set("color", np.ascontiguousarray(gmesh.colors[corner], dtype=np.float32).ravel())
@@ -458,7 +459,7 @@ class _CommonProps:
         description="One Blender vertex per position (easier to edit). Normals, UVs and colours stay "
                     "per corner, so nothing is lost. Off = one Blender vertex per GMT vertex")
     use_json_materials: BoolProperty(
-        name="JSON Material Preview", default=False,
+        name="JSON Material Preview", default=True,
         description="Show materials as described by the rFactor 2 material JSON files (MaterialPath) "
                     "instead of the simple GMT material (approximation). The JSON data is always "
                     "imported and editable in Material Properties, whatever this is set to")

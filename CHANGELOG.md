@@ -5,6 +5,9 @@
 - GMT export: animated meshes can carry a box of their whole motion (`rf2_anim_bounds`), so objects that travel far from the bind pose are not culled
 - JSON preview: `AlbedoTint` is applied to the albedo with the shader's formula (colour x tint squared; colour or single number) and follows edits in the material panel. New button "All" next to "Update Preview" rebuilds the previews of all materials
 - JSON preview: road details map on L2IBLROAD and L2IBLCURB materials - static groove (rubber) and dust with the shader's formula, groove map, dust mask and colours from the JSON. RealRoad rubber, marbles and water are not shown
+- JSON preview: L2IBLTERRAIN shows its complete texture blending, rebuilt from the compiled shader: albedo A-D by splatter map, mix map and `MixMapBias`, splatter overlay, vertex colours (`SPLATTERVC`), pattern map with vertex alpha, both normal maps with their blends and intensities, roughness and specular. Checked against the formula with random values
+- "JSON Material Preview" is now on by default in the SCN import, so that materials look like in rF2 right away
+- A texture that is used both as colour and as data (e.g. albedo and splatter) no longer gets the wrong colour space in one of the two
 - JSON preview: glowing materials (`EMISSIVEMODE`, `emissiveMap`, `Emissive` colour and scalar). Night materials glow with the new switch "Night Lights"
 - JSON preview: "Preview Frame" picks the picture of an animated texture (start lights, pit lights)
 - New panel "rF2 Road Details (RDT)" (3D View sidebar, tab *rFactor 2*, and Scene properties): lists all materials that use a road details map, grouped by texture, with their dust, rubber and mapping fields; copies values to all of them, switches the map on or off per material, selects the objects
