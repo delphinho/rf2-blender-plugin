@@ -382,7 +382,8 @@ def _anim_bounds(ob, relative):
     return p.min(0), p.max(0)
 
 
-def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
+def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None, anchor=None, lod=None):
+    """anchor: object whose position becomes the pivot (parts of one car instance share it)."""
     relative = is_relative(ob)
     sections, slots = object_to_sections(ob, depsgraph, apply_modifiers, relative)
     blocks = []
@@ -390,7 +391,7 @@ def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
         mat = ob.material_slots[s].material if s < len(ob.material_slots) else None
         blocks.append(material_block(mat))
     name = name or ob.get("gmt_name") or os.path.splitext(os.path.basename(path))[0]
-    lod = float(ob.get("gmt_lod", 0.0) or 0.0)
+    lod = float(lod or ob.get("gmt_lod", 0.0) or 0.0)
     if lod <= 0:
         try:
             lod = float(str(ob.get("scn_LODOut", "")).strip("()"))
@@ -403,6 +404,11 @@ def export_object(ob, path, depsgraph=None, apply_modifiers=True, name=None):
     pivot = origin = (0.0, 0.0, 0.0)
     if relative:
         t = ob.matrix_world.translation
+        if anchor is not None:
+            t0, t = t, anchor.matrix_world.translation
+            off = np.array([t0.x - t.x, t0.z - t.z, t0.y - t.y], np.float32)
+            for s in sections:
+                s.vertices["pos"] += off
         loc = (float(t.x), float(t.z), float(t.y))             # Blender -> GMT space
         origin = tuple(float(c) for c in ob.get("gmt_origin", (0.0, 0.0, 0.0)))
         pivot = tuple(loc[i] - origin[i] for i in range(3))
@@ -466,6 +472,8 @@ def make_plans(objects, apply_renames=True, rename_gmt=True, reserved=()):
     groups = {}
     for p in plans:
         key = p.ob.get("scn_instance") or p.ob.get("gmt_source")
+        if key and rf2_vehicle.is_car(p.ob):
+            key = "%s|%s|%s" % (p.ob[rf2_vehicle.CAR], p.ob.get("rf2_vehicle_instance"), key)
         if key:
             groups.setdefault(str(key).lower(), []).append(p)
     owner_of = {}
@@ -486,7 +494,7 @@ def make_plans(objects, apply_renames=True, rename_gmt=True, reserved=()):
             same_place = np.allclose(np.array(ob.matrix_world), np.array(owner.ob.matrix_world), atol=1e-6)
             if ob.data is owner.ob.data and (same_place or is_relative(ob)):
                 p.share_with = owner
-        elif owner is None or not ob.get("scn_instance"):
+        elif owner is None or not (ob.get("scn_instance") or rf2_vehicle.is_car(ob)):
             p.is_new = True
         if not p.is_new:
             p.orig_instance = ob.get("scn_instance") or None
@@ -792,8 +800,7 @@ class EXPORT_OT_rf2_gmt(Operator):
                     report["skipped"] += 1
                     continue           # unchanged object of an added SCN: its GMT stays where it is
                 fp = fingerprint(ob, depsgraph, self.apply_modifiers)
-                changed = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fp
-                           or p.is_new and not rf2_vehicle.is_car(ob)     # cars have no SCN instance
+                changed = (not ob.get("gmt_hash") or ob.get("gmt_hash") != fp or p.is_new
                            or bool(ob.get("rf2_gmt_dirty"))
                            or p.gmt_file.lower() != _gmt_filename(ob).lower())
                 if self.only_modified and not changed:

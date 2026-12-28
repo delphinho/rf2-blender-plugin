@@ -62,6 +62,11 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 
 The baseline for "Only Modified" is stored in the .blend file. It is the state at the last import or the last export to the original location, and it persists across sessions. It does not know about changes made to the files outside Blender.
 
+**Cars** have their own export: *File → Export → rFactor 2 Vehicle*, also in the sidebar panel *rF2 Vehicle*. It writes the changed GMTs, edited material JSONs and the GEN. By default into a chosen folder with the car's subfolders, so that it can be copied over the car.
+- New meshes: select them and press *Add Selected to Car*. They get an instance of their own that is fixed to the car, or choose an existing one (parts of `LFTIRE` turn with the wheel). LOD distance, shadow and reflection are set in the same panel.
+- Renamed parts get a GMT of the new name and the GEN is adjusted, except for names that contain a GenString token. *Remove Deleted Parts* comments their lines out.
+- *As New Livery* writes a new VEH with file name, number, driver, team and description, and copies textures and JSON of the livery under the new name. Livery textures painted in Blender are saved as DDS (DXT5).
+
 Material JSONs are only written for materials that have one (imported from the MaterialPath or created in the panel). An unchanged JSON is never rewritten in place.
 
 ## Limitations
@@ -94,6 +99,7 @@ They read the files, rewrite them in memory and compare the result with the orig
 | `rf2_jsonfmt.py` | JSON writer in rF2 Material Editor format |
 | `ac_kn5.py`, `ac_convert.py`, `ac_import.py` | KN5/KSANIM readers, conversion to bones and ANM keys, import operator |
 | `rf2_vehicle.py` | VEH and GEN parser, livery textures and JSONs |
+| `rf2_vehexport.py` | export of cars: GEN, VEH, livery |
 | `rf2_editor.py` | sidebar panels of the material editor |
 | `rf2_editor_schema.json` | flags, parameters, ranges and defaults per shader |
 | `rf2_materials.py` | preview nodes from JSON |

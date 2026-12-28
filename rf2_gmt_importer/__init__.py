@@ -22,7 +22,7 @@ from bpy_extras.io_utils import ImportHelper
 from mathutils import Matrix
 
 from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, rf2_rdt, ac_import
-from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen, rf2_vehicle, rf2_editor
+from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen, rf2_vehicle, rf2_vehexport, rf2_editor
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 
@@ -964,7 +964,7 @@ class IMPORT_OT_rf2_vehicle(Operator, ImportHelper, _CommonProps):
                 failed.append("%s: %s" % (fn, ex))
                 continue
             ob[rf2_vehicle.CAR], ob["rf2_vehicle_instance"] = name, ins.name
-            ob["scn_Moveable"] = "True"
+            ob["scn_Moveable"], ob[rf2_vehexport.MESH] = "True", fn
             if ins.anims:
                 ob["scn_anims"] = "\n".join("AnimFile=" + a for a in ins.anims)
             objs.append(ob)
@@ -979,6 +979,8 @@ class IMPORT_OT_rf2_vehicle(Operator, ImportHelper, _CommonProps):
             shown = [o for o in objs if o.users_collection[0] is root_coll]
             root.location = context.scene.cursor.location
             root.location.z -= rf2_vehicle.ground_height(shown)
+        rf2_vehexport.remember(root, gen, path if veh else "", self.genstring or veh.get("genstring", ""), self.detail,
+                               dirs, [[o["rf2_vehicle_instance"], o[rf2_vehexport.MESH]] for o in objs])
         for kind, c in colls.items():
             if kind != "car":
                 c.hide_viewport = True
@@ -1086,6 +1088,7 @@ def _select(context, objs):
 
 def menu_export(self, context):
     self.layout.operator(rf2_export.EXPORT_OT_rf2_gmt.bl_idname, text="rFactor 2 (.gmt / .scn / .json)")
+    self.layout.operator(rf2_vehexport.EXPORT_OT_rf2_vehicle.bl_idname, text="rFactor 2 Vehicle (.gen / .veh / .gmt)")
     self.layout.operator(rf2_aiw.EXPORT_OT_rf2_aiw.bl_idname, text="rFactor 2 AI Waypoints (.aiw)")
     self.layout.operator(rf2_cam.EXPORT_OT_rf2_cam.bl_idname, text="rFactor 2 Cameras (.cam)")
 
@@ -1131,8 +1134,8 @@ classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IMPORT_OT_rf2_vehicle, IO_FH_rf
            rf2_export.EXPORT_OT_rf2_gmt, rf2_export.OBJECT_OT_rf2_reset_tracking,
            rf2_export.OBJECT_OT_rf2_select_modified, rf2_export.OBJECT_OT_rf2_scn_prop_add,
            rf2_export.OBJECT_PT_rf2_instance) + rf2_anim.classes + ac_import.classes + (
-           rf2_aiw.classes + rf2_cam.classes + rf2_rdtgen.classes + rf2_editor.classes)
-track_props = rf2_cam.props + rf2_rdtgen.props
+           rf2_aiw.classes + rf2_cam.classes + rf2_rdtgen.classes + rf2_editor.classes + rf2_vehexport.classes)
+track_props = rf2_cam.props + rf2_rdtgen.props + rf2_vehexport.props
 
 
 def register():
@@ -1140,6 +1143,7 @@ def register():
     rf2_rdt.register()
     for c in track_props + classes:
         bpy.utils.register_class(c)
+    bpy.types.Object.rf2_part = bpy.props.PointerProperty(type=rf2_vehexport.RF2VehiclePart)
     bpy.types.Object.rf2_cam = bpy.props.PointerProperty(type=rf2_cam.RF2Camera)
     bpy.types.Scene.rf2_track_tools = bpy.props.PointerProperty(type=rf2_rdtgen.RF2TrackTools)
     bpy.types.Scene.rf2_material_editor = bpy.props.PointerProperty(type=rf2_editor.RF2MaterialEditor)
@@ -1153,6 +1157,7 @@ def unregister():
     bpy.types.TOPBAR_MT_file_export.remove(menu_export)
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     del bpy.types.Object.rf2_cam
+    del bpy.types.Object.rf2_part
     del bpy.types.Scene.rf2_track_tools
     del bpy.types.Scene.rf2_material_editor
     for c in reversed(track_props + classes):
