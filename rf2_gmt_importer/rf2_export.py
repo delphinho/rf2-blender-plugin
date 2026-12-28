@@ -1008,7 +1008,7 @@ class OBJECT_PT_rf2_instance(bpy.types.Panel):
     @classmethod
     def poll(cls, context):
         return (context.object is not None and context.object.type == "MESH"
-                and not context.object.get("rf2_helper"))
+                and not context.object.get("rf2_helper") and not rf2_vehicle.is_car(context.object))
 
     def draw(self, context):
         ob = context.object

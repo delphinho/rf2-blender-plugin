@@ -1,10 +1,17 @@
 # rFactor 2 GMT / SCN / Material JSON for Blender
 
-Blender add-on to **import and export** rFactor 2 track data directly, without going through 3DSimEd:
+Blender add-on to **import and export** rFactor 2 tracks and cars directly, without going through 3DSimEd:
 
 - **GMT** (gMotor2 meshes): import and export with normals, 4 UV sets, vertex colours, tangents and collision table.
 - **SCN** (scene): import via SearchPath / Locations folder. Lossless export: only changes are patched into the original text.
 - **Material JSON** (MaterialPath, rF2 Material Editor): every field can be edited in Blender. Files are written in Material Editor format.
+- **AIW and CAM**: driving paths, track width, cut corridors and TV cameras are shown, edited and written back.
+- **Road details map (RDT)**: rubber and dust generated from the track, or tuned per material.
+- **Cars** (VEH, GEN): import with livery, export with new parts and new liveries.
+
+![Car with the rF2 Materials panel](docs/images/panel_car_materials.jpg)
+
+📖 **How to edit and export AIW, CAM, RDT, materials, SCN, animations and cars: [docs/EDITING.md](docs/EDITING.md)**, with pictures of all panels.
 
 Tested with Blender 5.2 (works from 4.2). The GMT format is not officially documented; it was reverse engineered from real files, see [`docs/FORMAT.md`](docs/FORMAT.md).
 

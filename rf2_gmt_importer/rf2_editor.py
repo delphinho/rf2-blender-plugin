@@ -33,10 +33,11 @@ class RF2_UL_materials(UIList):
     bl_idname = "RF2_UL_materials"
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_prop, index):
-        row = layout.row(align=True)
+        row = layout.split(factor=0.62, align=True)
         row.label(text=item.name, icon="MATERIAL" if MJ.has_json(item) else "DOT", translate=False)
+        row = row.row(align=True)
         sub = row.row()
-        sub.alignment, sub.active = "RIGHT", False
+        sub.active = False
         sub.label(text=str(item.get("rf2_shader") or item.get("gmt_shader") or ""), translate=False)
         if MJ.has_json(item) and MJ.is_modified(item):
             row.label(text="", icon="FILE_TICK")
