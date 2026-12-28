@@ -890,10 +890,18 @@ class IMPORT_OT_rf2_vehicle(Operator, ImportHelper, _CommonProps):
     at_cursor: BoolProperty(
         name="Place at 3D Cursor", default=True,
         description="The car stands with its tyres on the 3D cursor. Off: where its GMTs are")
+    sky: BoolProperty(
+        name="Create Sky and Sun", default=False,
+        description="Sky and sun for the scene. Time of day and strength can be changed in the sidebar (rF2 Scene). "
+                    "A sky that is already there stays as it is")
+    game_colors: BoolProperty(
+        name="Unchanged Texture Colours", default=True,
+        description="Set the scene's view transform to Standard, because Blender's default (AgX) makes strong colours "
+                    "paler. Without effect if a track is loaded: its setting stays")
 
     def draw(self, context):
         layout = self.layout
-        for p in ("detail", "distance", "genstring", "cockpit", "helpers", "at_cursor"):
+        for p in ("detail", "distance", "genstring", "cockpit", "helpers", "at_cursor", "sky", "game_colors"):
             layout.prop(self, p)
         self.draw_common(layout)
 
@@ -974,6 +982,10 @@ class IMPORT_OT_rf2_vehicle(Operator, ImportHelper, _CommonProps):
         for kind, c in colls.items():
             if kind != "car":
                 c.hide_viewport = True
+        if self.game_colors and not context.scene.get("rf2_scn_text"):
+            rf2_rdtgen.set_game_colors(context.scene, True)
+        if self.sky and not context.scene.rf2_track_tools.sky:
+            context.scene.rf2_track_tools.sky = True
         _select(context, [root])
         _report_missing(self, missing)
         for f in failed:
