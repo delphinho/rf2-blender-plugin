@@ -23,6 +23,7 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" additionally shows them as Blender materials (approximation, including BC5 normal maps whose blue channel is reconstructed, and `AlbedoTint`).
 - **Merge Vertices** (on by default): vertices with the same position become one Blender vertex, so the mesh is connected and easy to edit. Normals, UVs and colours stay per corner, and the two sides of double sided cards stay separate. Turn it off to get exactly the vertices stored in the GMT.
 - The JSON preview is made of ordinary nodes, so it is also used by Eevee and Cycles renders. The box *Preview (all materials)* in the material panel switches the **Road Details** (rubber and dust of the `roadDetailsMap`) and **Night Lights** (materials with `EMISSIVEMODE` Night) and sets the brightness of glowing materials. **Preview Frame** chooses the picture of an animated texture, e.g. red or green for a pit light. These settings never change the JSON.
+- **Road details (RDT) in one place**: 3D View sidebar (N) → tab *rFactor 2*. All materials with a `roadDetailsMap` are listed with dust strength and colour, rubber colour, pattern scale and the RealRoad switches; changes show up in the preview at once. The buttons next to a material select its objects, copy its values to all others or remove the map. Road and kerb materials without the map are listed below and can be switched on. Export the JSONs to use the changes in rF2.
 - **Alpha Cutout**: materials with the chroma key flag get their albedo alpha as a cutout mask in the preview.
 - Moveable objects (pivot/origin in the GMT header) are placed at their position; the object's location is written back as the pivot on export. LOD In is kept.
 - **Several SCNs in one scene**: import a track, then import a second SCN (e.g. marshals or other props) with "Add to Current SCN". On export its objects are written into the track's SCN as new instances, with their `AnimFile=` lines, and its SearchPath/MaterialPath entries are added after the track's own. Unchanged objects keep their GMT; a moved one gets a new GMT name that exists in no search folder.
@@ -84,6 +85,7 @@ They read the files, rewrite them in memory and compare the result with the orig
 | `rf2_jsonfmt.py` | JSON writer in rF2 Material Editor format |
 | `ac_kn5.py`, `ac_convert.py`, `ac_import.py` | KN5/KSANIM readers, conversion to bones and ANM keys, import operator |
 | `rf2_materials.py` | preview nodes from JSON |
+| `rf2_rdt.py` | panel for all materials with a road details map |
 
 ## License
 GPL-3.0-or-later (as usual for Blender add-ons), see [LICENSE](LICENSE).

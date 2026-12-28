@@ -20,7 +20,7 @@ from bpy.props import BoolProperty, CollectionProperty, FloatProperty, StringPro
 from bpy.types import Operator, OperatorFileListElement
 from bpy_extras.io_utils import ImportHelper
 
-from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, ac_import
+from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, rf2_rdt, ac_import
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
 
@@ -882,6 +882,7 @@ classes = (IMPORT_OT_rf2_gmt, IMPORT_OT_rf2_scn, IO_FH_rf2_gmt,
 
 def register():
     rf2_matjson.register()
+    rf2_rdt.register()
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
@@ -895,4 +896,5 @@ def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
+    rf2_rdt.unregister()
     rf2_matjson.unregister()

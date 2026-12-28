@@ -7,6 +7,7 @@
 - JSON preview: road details map on L2IBLROAD and L2IBLCURB materials - static groove (rubber) and dust with the shader's formula, groove map, dust mask and colours from the JSON. RealRoad rubber, marbles and water are not shown
 - JSON preview: glowing materials (`EMISSIVEMODE`, `emissiveMap`, `Emissive` colour and scalar). Night materials glow with the new switch "Night Lights"
 - JSON preview: "Preview Frame" picks the picture of an animated texture (start lights, pit lights)
+- New panel "rF2 Road Details (RDT)" (3D View sidebar, tab *rFactor 2*, and Scene properties): lists all materials that use a road details map, grouped by texture, with their dust, rubber and mapping fields; copies values to all of them, switches the map on or off per material, selects the objects
 - New preview settings for the scene in the material panel: Road Details, Night Lights, Emission
 - Fix: WorldPlanar textures were mirrored in the preview, scaled UVs were shifted (V counts from the top in rF2)
 - Fix: material JSONs with an empty section (`"preprocessorFlags" : null`, common for older shaders) no longer raise an error

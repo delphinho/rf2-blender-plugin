@@ -199,6 +199,7 @@ class RF2PreviewSettings(PropertyGroup):
                                            "on road and kerb materials")
     night: BoolProperty(name="Night Lights", default=False, update=_on_glow,
                         description="Let materials glow whose EMISSIVEMODE is Night (windows, lamps)")
+    show_without_rdt: BoolProperty(name="Show Materials without Road Details Map", default=False)
     emission_scale: FloatProperty(name="Emission", default=0.03, min=0.0, soft_max=0.5, precision=3,
                                   update=_on_glow,
                                   description="Brightness of glowing materials in Blender relative to their rF2 "
@@ -506,6 +507,8 @@ class RF2MaterialSettings(PropertyGroup):
     show_params: BoolProperty(name="Parameters", default=True)
     show_other: BoolProperty(name="Other", default=False)
     show_advanced: BoolProperty(name="Advanced texture fields", default=False)
+    show_rdt: BoolProperty(name="Show Fields", default=False,
+                           description="Show the road details fields of this material")
     auto_preview: BoolProperty(name="Auto Preview", default=True,
                                description="Rebuild the preview nodes when textures, UVs or parameters change")
     preview_frame: IntProperty(name="Preview Frame", default=-1, min=-1, max=99, update=_on_frame,
