@@ -147,7 +147,8 @@ def _get_material(gm, finder, cache, alpha, matlib=None, missing=None, flip_gree
         if mat is None:
             if json_preview:
                 mat = rf2_materials.build_material(
-                    mdef, finder, TEX_EXTS, missing if missing is not None else set(), flip_green)
+                    mdef, finder, TEX_EXTS, missing if missing is not None else set(), flip_green,
+                    **rf2_matjson.preview_options(bpy.context.scene))
                 mat["rf2_preview"] = True
             else:
                 mat = _gmt_material(gm, finder, alpha)

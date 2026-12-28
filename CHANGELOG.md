@@ -4,6 +4,11 @@
 - New: import Assetto Corsa models (`.kn5`) with embedded textures and materials. Nodes animated in the track's `extension/ext_config.ini` (KSANIM animations, wind-driven rotors, scrolled rotor discs) become skinned rF2 meshes with an armature and an ANM file; everything else becomes ordinary meshes
 - GMT export: animated meshes can carry a box of their whole motion (`rf2_anim_bounds`), so objects that travel far from the bind pose are not culled
 - JSON preview: `AlbedoTint` is applied to the albedo with the shader's formula (colour x tint squared; colour or single number) and follows edits in the material panel. New button "All" next to "Update Preview" rebuilds the previews of all materials
+- JSON preview: road details map on L2IBLROAD and L2IBLCURB materials - static groove (rubber) and dust with the shader's formula, groove map, dust mask and colours from the JSON. RealRoad rubber, marbles and water are not shown
+- JSON preview: glowing materials (`EMISSIVEMODE`, `emissiveMap`, `Emissive` colour and scalar). Night materials glow with the new switch "Night Lights"
+- JSON preview: "Preview Frame" picks the picture of an animated texture (start lights, pit lights)
+- New preview settings for the scene in the material panel: Road Details, Night Lights, Emission
+- Fix: WorldPlanar textures were mirrored in the preview, scaled UVs were shifted (V counts from the top in rF2)
 - Fix: material JSONs with an empty section (`"preprocessorFlags" : null`, common for older shaders) no longer raise an error
 
 ## 1.4.1 – 2026-12-21

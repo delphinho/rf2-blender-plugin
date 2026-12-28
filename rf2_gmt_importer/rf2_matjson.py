@@ -165,13 +165,54 @@ def tex_finder_for(mat, scene):
     return TexFinder(dirs)
 
 
+def preview_options(scene):
+    ps = getattr(scene, "rf2_preview_settings", None)
+    if ps is None:
+        return {}
+    return {"road_details": ps.road_details, "night": ps.night, "emission_scale": ps.emission_scale}
+
+
+def _rebuild_where(test, scene):
+    for m in bpy.data.materials:
+        if m.get("rf2_preview") and has_json(m) and test(get_json(m) or {}):
+            rebuild_preview(m, scene)
+
+
+def _on_road_details(self, context):
+    _rebuild_where(lambda d: (d.get("preprocessorFlags") or {}).get("ROADDETAILSMAP", "@Undef") != "@Undef",
+                   self.id_data)
+
+
+def _on_glow(self, context):
+    _rebuild_where(lambda d: (d.get("preprocessorFlags") or {}).get("EMISSIVEMODE", "@Undef") != "@Undef",
+                   self.id_data)
+
+
+def _on_frame(self, context):
+    if not _suspend and self.id_data.get("rf2_preview"):
+        rebuild_preview(self.id_data, context.scene if context else None)
+
+
+class RF2PreviewSettings(PropertyGroup):
+    road_details: BoolProperty(name="Road Details", default=True, update=_on_road_details,
+                               description="Show rubber and dust of the road details map (roadDetailsMap) "
+                                           "on road and kerb materials")
+    night: BoolProperty(name="Night Lights", default=False, update=_on_glow,
+                        description="Let materials glow whose EMISSIVEMODE is Night (windows, lamps)")
+    emission_scale: FloatProperty(name="Emission", default=0.03, min=0.0, soft_max=0.5, precision=3,
+                                  update=_on_glow,
+                                  description="Brightness of glowing materials in Blender relative to their rF2 "
+                                              "Scalar. Preview only, the JSON is not changed")
+
+
 def rebuild_preview(mat, scene=None, flip_green=True):
     d = get_json(mat)
     if d is None:
         return set()
     scene = scene or bpy.context.scene
     missing = set()
-    rf2_materials.build_material(d, tex_finder_for(mat, scene), TEX_EXTS, missing, flip_green, mat=mat)
+    rf2_materials.build_material(d, tex_finder_for(mat, scene), TEX_EXTS, missing, flip_green, mat=mat,
+                                 frame=mat.rf2.preview_frame, **preview_options(scene))
     mat["rf2_preview"] = True
     return missing
 
@@ -386,7 +427,7 @@ def _entry_value(e):
 
 
 _PREVIEW_HINTS = ("textures", "UV_Scale", "Material_Adjust", "Base_Material", "UV", "shader",
-                  "srcBlend")
+                  "srcBlend", "Emissive", "EMISSIVE", "Groove", "Dust", "ROADDETAILS", "DUSTEFFECTS")
 
 
 def _on_edit(self, context):
@@ -467,6 +508,9 @@ class RF2MaterialSettings(PropertyGroup):
     show_advanced: BoolProperty(name="Advanced texture fields", default=False)
     auto_preview: BoolProperty(name="Auto Preview", default=True,
                                description="Rebuild the preview nodes when textures, UVs or parameters change")
+    preview_frame: IntProperty(name="Preview Frame", default=-1, min=-1, max=99, update=_on_frame,
+                               description="Picture of an animated texture to show (-1: the texture without "
+                                           "number). Preview only, the JSON is not changed")
     cutout: BoolProperty(name="Alpha Cutout", default=False, update=_on_cutout,
                          description="Albedo alpha cuts the surface out (fences, foliage): chroma-key flag "
                                      "in the GMT and CUBETF_CHROMAKEY in the material JSON")
@@ -1021,6 +1065,16 @@ class MATERIAL_PT_rf2_json(Panel):
         row = layout.row()
         row.prop(st, "cutout")
         row.prop(st, "auto_preview")
+        if rf2_materials.frame_count(d) > 1:
+            layout.prop(st, "preview_frame")
+        ps = getattr(context.scene, "rf2_preview_settings", None)
+        if ps is not None:
+            box = layout.box()
+            box.label(text="Preview (all materials)", icon="SCENE_DATA")
+            row = box.row(align=True)
+            row.prop(ps, "road_details", toggle=True)
+            row.prop(ps, "night", toggle=True)
+            box.prop(ps, "emission_scale")
 
         groups = {}
         for e in st.entries:
@@ -1089,7 +1143,7 @@ class MATERIAL_PT_rf2_json(Panel):
                         _draw_entry(box, e)
 
 
-classes = (RF2JsonEntry, RF2MaterialSettings, RF2_OT_json_refresh, RF2_OT_json_preview, RF2_OT_json_preview_all,
+classes = (RF2JsonEntry, RF2MaterialSettings, RF2PreviewSettings, RF2_OT_json_refresh, RF2_OT_json_preview, RF2_OT_json_preview_all,
            RF2_OT_json_change_shader, RF2_OT_json_create, RF2_OT_json_load_file, RF2_OT_json_revert,
            RF2_OT_json_texture_pick, RF2_OT_json_texture_add, RF2_OT_json_texture_remove,
            RF2_OT_json_flag_add, RF2_OT_json_export_active, MATERIAL_PT_rf2_json)
@@ -1099,9 +1153,11 @@ def register():
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.Material.rf2 = bpy.props.PointerProperty(type=RF2MaterialSettings)
+    bpy.types.Scene.rf2_preview_settings = bpy.props.PointerProperty(type=RF2PreviewSettings)
 
 
 def unregister():
+    del bpy.types.Scene.rf2_preview_settings
     del bpy.types.Material.rf2
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

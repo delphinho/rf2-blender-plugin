@@ -198,17 +198,133 @@ def tint_node(nt, color_out, rgb):
 
 
 def image_node_behind(sock):
-    """The image node that feeds a socket, directly or through the tint node."""
-    if sock is None or not sock.is_linked:
-        return None
-    n = sock.links[0].from_node
-    if n.type == "VECT_MATH" and n.inputs[0].is_linked:
-        n = n.inputs[0].links[0].from_node
-    return n if n.type == "TEX_IMAGE" else None
+    """The image node that feeds a colour socket, directly or through the road detail and tint nodes."""
+    for _ in range(6):
+        if sock is None or not sock.is_linked:
+            return None
+        n = sock.links[0].from_node
+        if n.type == "TEX_IMAGE":
+            return n
+        if n.type not in ("VECT_MATH", "GROUP"):
+            return None
+        sock = n.inputs[0]
+    return None
 
 
-def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
-    """Create (or, with mat=..., rebuild in place) a preview node tree from a material JSON."""
+ROAD_GROUP = "rF2 Road Details"
+
+
+def road_details_group():
+    """Node group with the dry part of the L2IBLROAD / L2IBLCURB surface: static groove (rubber) and dust
+    from the road details map (R dust, G groove). RealRoad rubber, marbles and water are left out."""
+    g = bpy.data.node_groups.get(ROAD_GROUP)
+    if g is not None:
+        return g
+    g = bpy.data.node_groups.new(ROAD_GROUP, "ShaderNodeTree")
+
+    def sock(name, kind, default=None, out=False):
+        s = g.interface.new_socket(name, in_out="OUTPUT" if out else "INPUT", socket_type="NodeSocket" + kind)
+        if default is not None:
+            s.default_value = default
+    black = (0.0, 0.0, 0.0, 1.0)
+    sock("Color", "Color", (0.2, 0.2, 0.2, 1.0))
+    sock("Roughness", "Float", 0.6)
+    sock("Road Details", "Color", black)
+    sock("Groove Map", "Color", black)
+    sock("Dust Mask", "Color", black)
+    sock("Groove Color", "Color", black)
+    sock("Groove Roughness", "Float", 0.6)
+    sock("Dust Color", "Color", (0.4, 0.3, 0.1, 1.0))
+    sock("Dust Roughness", "Float", 0.8)
+    sock("Dust Amount", "Float", 0.0)
+    sock("Color", "Color", out=True)
+    sock("Roughness", "Float", out=True)
+    N, L = g.nodes, g.links
+    gin, gout = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
+    gin.location, gout.location = (-1400, 0), (900, 0)
+    I = gin.outputs
+    k = [0]
+
+    def sep(color):
+        n = N.new("ShaderNodeSeparateColor")
+        n.location = (-1150, 200 - 160 * k[0])
+        k[0] += 1
+        L.new(color, n.inputs[0])
+        return n.outputs
+
+    def M(op, a, b=None, c=None, clamp=False):
+        n = N.new("ShaderNodeMath")
+        n.operation, n.use_clamp = op, clamp
+        n.location = (-1000 + 130 * k[0], -300)
+        k[0] += 1
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if hasattr(v, "node"):
+                L.new(v, n.inputs[i])
+            else:
+                n.inputs[i].default_value = v
+        return n.outputs[0]
+
+    def lerp_color(a, b, fac):
+        n = N.new("ShaderNodeMix")
+        n.data_type, n.clamp_factor = "RGBA", True
+        n.location = (-700 + 100 * k[0], 300)
+        ins = [x for x in n.inputs if x.enabled]       # Factor, A, B of the colour version
+        for v, x in zip((fac, a, b), ins):
+            L.new(v, x)
+        return next(x for x in n.outputs if x.enabled)
+
+    def lerp(a, b, fac):
+        return M("MULTIPLY_ADD", M("SUBTRACT", b, a), fac, a)
+
+    rdt, gr, mask = sep(I["Road Details"]), sep(I["Groove Map"]), sep(I["Dust Mask"])
+    amount = rdt["Green"]
+    light = M("MULTIPLY", gr["Red"], M("MINIMUM", M("MULTIPLY", amount, 1.5), 1.0))
+    heavy = M("MULTIPLY", M("MULTIPLY", M("MAXIMUM", M("SUBTRACT", amount, 0.5), 0.0), 2.0), gr["Green"])
+    groove = M("MAXIMUM", light, heavy)
+    dust = M("MULTIPLY", M("MULTIPLY", M("SUBTRACT", rdt["Red"], mask["Green"]), 2.0, clamp=True),
+             M("MULTIPLY", I["Dust Amount"], 0.5))
+    col = lerp_color(I["Color"], I["Groove Color"], groove)
+    col = lerp_color(col, I["Dust Color"], dust)
+    rough = lerp(lerp(I["Roughness"], I["Groove Roughness"], groove), I["Dust Roughness"], dust)
+    L.new(col, gout.inputs["Color"])
+    L.new(rough, gout.inputs["Roughness"])
+    return g
+
+
+def _squared(c, default):
+    """Shader colours are stored as square roots of the linear value."""
+    if isinstance(c, list) and len(c) >= 3 and all(isinstance(x, (int, float)) for x in c[:3]):
+        return tuple(float(x) ** 2 for x in c[:3]) + (1.0,)
+    return default
+
+
+def frame_count(mdef):
+    """Largest number of frames of the material's animated textures (1 = none)."""
+    n = 1
+    for t in mdef.get("textures") or []:
+        c = t.get("FrameCount")
+        if isinstance(c, int) and not t.get("inactive"):
+            n = max(n, c)
+    return n
+
+
+def emissive_strength(mdef, night, scale):
+    """Preview strength of the material's own light, 0 if it does not glow. rF2 emits
+    albedo * mask * Colour * Scalar / pi; "Night" materials only glow after dark."""
+    mode = (mdef.get("preprocessorFlags") or {}).get("EMISSIVEMODE")
+    if mode in (None, "@Undef", "@Null") or (str(mode).lower() == "night" and not night):
+        return 0.0
+    em = ((mdef.get("parameters") or {}).get("cbParameters") or {}).get("Emissive")
+    v = em.get("Scalar") if isinstance(em, dict) else None
+    return max(0.0, float(v)) / 3.14159265 * scale if isinstance(v, (int, float)) else 0.0
+
+
+def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, road_details=True, night=False,
+                   emission_scale=0.03, frame=-1):
+    """Create (or, with mat=..., rebuild in place) a preview node tree from a material JSON.
+    frame: picture of animated textures to show, -1 = the texture without a number."""
     if mat is None:
         name = mdef.get("name") or os.path.splitext(os.path.basename(mdef.get("_path", "rf2")))[0]
         mat = bpy.data.materials.new(name)
@@ -246,7 +362,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         key = (source, tuple(scale) if scale else None)
         if key in uv_nodes:
             return uv_nodes[key]
-        if source.lower() == "worldplanar":
+        world = source.lower() == "worldplanar"
+        if world:
             geo = nodes.new("ShaderNodeNewGeometry")
             geo.location = (-1300, -200 * len(uv_nodes))
             out = geo.outputs["Position"]
@@ -256,15 +373,23 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
             uvn.uv_map = UV_LAYER_NAMES[max(0, idx)]
             uvn.location = (-1300, -200 * len(uv_nodes))
             out = uvn.outputs["UV"]
-        if scale and (scale[0] != 1 or scale[1] != 1):
+        su, sv = (float(scale[0]), float(scale[1])) if scale else (1.0, 1.0)
+        if world or su != 1 or sv != 1:
+            # rF2 counts V from the top of the texture, Blender from the bottom
             mp = nodes.new("ShaderNodeMapping")
             mp.location = (-1100, -200 * len(uv_nodes))
-            mp.inputs["Scale"].default_value = (float(scale[0]), float(scale[1]), 1.0)
+            mp.inputs["Scale"].default_value = (su, -sv if world else sv, 1.0)
+            mp.inputs["Location"].default_value = (0.0, 1.0 if world else 1.0 - sv, 0.0)
             links.new(out, mp.inputs["Vector"])
             out = mp.outputs["Vector"]
         uv_nodes[key] = out
         return out
 
+    sh = mdef.get("shader", "")
+    glow = emissive_strength(mdef, night, emission_scale)
+    glow_mask = preflags.get("EMISSIVEMAP") not in (None, "@Undef")
+    details = road_details and preflags.get("ROADDETAILSMAP", "@Undef") != "@Undef"
+    maps = {}
     textures = [t for t in (mdef.get("textures") or []) if t.get("Texture") and not t.get("runtime")
                 and not t.get("inactive") and not str(t.get("Name", "")).startswith(":")]
     albedo = normal = None
@@ -274,7 +399,13 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         tname = str(t["Texture"])
         node = nodes.new("ShaderNodeTexImage")
         node.label = "%s: %s" % (slot, tname)
-        path = finder.find(tname, tex_exts)
+        fc = t.get("FrameCount")
+        path = None
+        if isinstance(fc, int) and fc > 1 and frame >= 0:
+            path = finder.find("%s%02d" % (tname, min(frame, fc - 1)), tex_exts)
+        path = path or finder.find(tname, tex_exts)
+        if path is None and isinstance(fc, int) and fc > 1:
+            path = finder.find(tname + "00", tex_exts)
         img = None
         if path:
             try:
@@ -287,18 +418,24 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
             img = bpy.data.images.get(tname) or bpy.data.images.new(tname, 8, 8)
             img["gmt_missing"] = True
         node.image = img
-        if "LINEAR" in str(t.get("StageType", "")).upper() or "normal" in slot.lower():
+        if any(w in str(t.get("StageType", "")).upper() for w in ("LINEAR", "BUMPMAP")) or "normal" in slot.lower():
             try:
                 img.colorspace_settings.name = "Non-Color"
             except TypeError:
                 pass
-        sh = mdef.get("shader", "")
         links.new(vector_for(_uv_source(slot, preflags, sh), _uv_scale(slot, uvscale, sh)), node.inputs["Vector"])
         sl = slot.lower()
         if albedo is None and sl in ALBEDO_SLOTS:
             albedo = (node, sl)
         elif normal is None and sl in NORMAL_SLOTS:
             normal = node
+        elif (details and sl in ("roaddetailsmap", "groovemap", "marbledustmaskmap")) or (
+                glow and glow_mask and sl == "emissivemap"):
+            maps[sl] = node
+            try:
+                img.alpha_mode = "CHANNEL_PACKED"    # alpha is a data channel
+            except (AttributeError, TypeError):
+                pass
         else:
             extra.append(node)
 
@@ -306,12 +443,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
         node, sl = albedo
         node.location = (-500, 300)
         color = node.outputs["Color"]
-        tint = albedo_tint(cb)
-        if tint:
-            tn = tint_node(nt, color, tint)
-            tn.location = (-200, 420)
-            color = tn.outputs["Vector"]
-        links.new(color, bsdf.inputs["Base Color"])
+        rough_out = None
         src = str(mdef.get("srcBlend", "")).upper()
         if json_cutout(mdef) or "SRCALPHA" in src:
             links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
@@ -322,10 +454,62 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None):
                 node.image.alpha_mode = "CHANNEL_PACKED"   # alpha is data (roughness)
             except (AttributeError, TypeError):
                 pass
-            links.new(node.outputs["Alpha"], bsdf.inputs["Roughness"])
-        if "EMISSIVE" in str(mdef.get("shader", "")).upper() and "Emission Color" in bsdf.inputs:
+            rough_out = node.outputs["Alpha"]
+        if "roaddetailsmap" in maps:
+            grp = nodes.new("ShaderNodeGroup")
+            grp.node_tree = road_details_group()
+            grp.label = ROAD_GROUP
+            grp.location = (-420, 480)
+            links.new(color, grp.inputs["Color"])
+            grp.inputs["Roughness"].default_value = bsdf.inputs["Roughness"].default_value
+            if rough_out is not None:
+                links.new(rough_out, grp.inputs["Roughness"])
+            for key, inp in (("roaddetailsmap", "Road Details"), ("groovemap", "Groove Map"),
+                             ("marbledustmaskmap", "Dust Mask")):
+                if key in maps:
+                    links.new(maps[key].outputs["Color"], grp.inputs[inp])
+            gv, dv = cb.get("Groove") or {}, cb.get("Dust") or {}
+            grp.inputs["Groove Color"].default_value = _squared(gv.get("Albedo"), (0.0, 0.0, 0.0, 1.0))
+            grp.inputs["Dust Color"].default_value = _squared(dv.get("Albedo"), (0.4, 0.3, 0.1, 1.0))
+            grp.inputs["Groove Roughness"].default_value = float(gv.get("Roughness", 0.6))
+            grp.inputs["Dust Roughness"].default_value = float(dv.get("Roughness", 0.8))
+            dusty = preflags.get("DUSTEFFECTS", "@Null") != "@Undef"
+            grp.inputs["Dust Amount"].default_value = float(dv.get("OverallScale", 0.0)) if dusty else 0.0
+            color, rough_out = grp.outputs["Color"], grp.outputs["Roughness"]
+        if rough_out is not None:
+            links.new(rough_out, bsdf.inputs["Roughness"])
+        tint = albedo_tint(cb)
+        if tint:
+            tn = tint_node(nt, color, tint)
+            tn.location = (-200, 420)
+            color = tn.outputs["Vector"]
+        links.new(color, bsdf.inputs["Base Color"])
+        if glow and "Emission Color" in bsdf.inputs:
+            col = (cb.get("Emissive") or {}).get("Colour")
+            em = nodes.new("ShaderNodeVectorMath")
+            em.operation, em.label = "MULTIPLY", "Emissive: albedo x Colour"
+            em.location = (-200, 180)
+            em.inputs[1].default_value = tuple(float(x) for x in col[:3]) if isinstance(col, list) and len(col) >= 3 \
+                else (1.0, 1.0, 1.0)
+            links.new(color, em.inputs[0])
+            light = em.outputs["Vector"]
+            if "emissivemap" in maps:
+                sp = nodes.new("ShaderNodeSeparateColor")
+                sp.location = (-420, 60)
+                links.new(maps["emissivemap"].outputs["Color"], sp.inputs[0])
+                ms = nodes.new("ShaderNodeVectorMath")
+                ms.operation, ms.label = "SCALE", "x emissive mask (green)"
+                ms.location = (-200, 40)
+                links.new(light, ms.inputs[0])
+                links.new(sp.outputs["Green"], ms.inputs["Scale"])
+                light = ms.outputs["Vector"]
+            links.new(light, bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = glow
+        elif "EMISSIVE" in str(sh).upper() and "Emission Color" in bsdf.inputs:
             links.new(color, bsdf.inputs["Emission Color"])
             bsdf.inputs["Emission Strength"].default_value = 1.0
+    for i, n in enumerate(maps.values()):
+        n.location = (-800, 700 + i * 290)
 
     if normal and bsdf:
         normal.location = (-700, -100)
