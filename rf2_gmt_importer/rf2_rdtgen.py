@@ -57,7 +57,26 @@ _aiw_get, _aiw_set = _group_switch(lambda: [c for c in (AI.collection(),) if c])
 _cam_get, _cam_set = _group_switch(lambda: [c for c in (CAM.collection(),) if c])
 
 
+def _view(scene):
+    return scene.view_settings
+
+
+def set_game_colors(scene, on):
+    """Blender's default (AgX) makes strong colours paler; "Standard" shows the textures' own colours."""
+    names = {i.identifier for i in _view(scene).bl_rna.properties["view_transform"].enum_items}
+    want = "Standard" if on else "AgX" if "AgX" in names or not names else "Filmic"
+    try:
+        _view(scene).view_transform = want
+        _view(scene).look = "None"
+    except TypeError:
+        pass
+
+
 class RF2TrackTools(PropertyGroup):
+    game_colors: BoolProperty(
+        name="Unchanged Texture Colours", get=lambda s: s.id_data.view_settings.view_transform == "Standard",
+        set=lambda s, v: set_game_colors(s.id_data, v),
+        description="View transform Standard. Off: AgX, Blender's default, which makes strong colours paler")
     nonrender: BoolProperty(
         name="Non-Render Objects", get=lambda s: any(not c.hide_viewport for c in LN.nonrender_collections())
         or any(not o.hide_viewport for o in _loose_nonrender()), set=lambda s, v: show_nonrender(v),
@@ -572,6 +591,7 @@ class VIEW3D_PT_rf2_scene(Panel):
             row = col.row(align=True)
             row.enabled = bool(there)
             row.prop(st, p, toggle=True, icon="HIDE_OFF" if getattr(st, p) else "HIDE_ON")
+        self.layout.prop(st, "game_colors")
 
 
 class VIEW3D_PT_rf2_rdtgen(Panel):

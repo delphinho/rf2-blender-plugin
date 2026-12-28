@@ -12,6 +12,8 @@
 - New: RDT generator. Creates the road details map as DDS from selectable sources: visible road meshes, road width of the AIW, neighbouring surface (kerb, asphalt, grass), Fast Path and side paths for the rubber, stronger in braking zones and corners. Channels of the current map can be kept
 - Fix: the material panel closed after every changed number or colour ("Load fields for editing") and interrupted dragging. The preview now only changes values instead of building the material again
 - Fix: terrain parameters and shader switches update the preview automatically
+- JSON preview: L2IBLCURB and L2IBLROAD show their complete dry surface, rebuilt from the compiled shader: second albedo of kerbs with blend mask and `Albedo_Blend`, overlay map with mask and `No_Overlay_Base`, decal map, AO/specular map, both normal maps, specular of rubber and dust. RealRoad, marbles and water are still left out
+- SCN import sets the view transform to Standard (can be switched off, also in the panel "rF2 Scene"), because Blender's AgX makes strong colours paler
 - JSON preview: L2IBLTERRAIN shows its complete texture blending, rebuilt from the compiled shader: albedo A-D by splatter map, mix map and `MixMapBias`, splatter overlay, vertex colours (`SPLATTERVC`), pattern map with vertex alpha, both normal maps with their blends and intensities, roughness and specular. Checked against the formula with random values
 - "JSON Material Preview" is now on by default in the SCN import, so that materials look like in rF2 right away
 - A texture that is used both as colour and as data (e.g. albedo and splatter) no longer gets the wrong colour space in one of the two

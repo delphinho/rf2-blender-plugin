@@ -213,86 +213,257 @@ def image_node_behind(sock):
     return None
 
 
-ROAD_GROUP = "rF2 Road Details"
+ROAD_GROUP = "rF2 Road Surface"
+ROAD_SHADERS = ("L2IBLROAD", "L2IBLCURB")
+ROAD_SLOTS = ("albedomap", "albedoaltmap", "overlaymap", "decalmap", "groovemap", "roaddetailsmap",
+              "marbledustmaskmap", "aospecularmap", "normalmap", "normalaltmap", "blendwetmaskmap")
+
+
+class _Nodes:
+    """Short notation for building node groups"""
+
+    def __init__(self, tree):
+        self.N, self.L, self.k = tree.nodes, tree.links, 0
+
+    def place(self, n):
+        n.location = (300 + 170 * (self.k // 6), 400 - 190 * (self.k % 6))
+        self.k += 1
+        return n
+
+    def feed(self, vals, sockets):
+        for v, x in zip(vals, sockets):
+            if v is None:
+                continue
+            if hasattr(v, "node"):
+                self.L.new(v, x)
+            else:
+                x.default_value = v
+
+    def m(self, op, a, b=None, c=None, clamp=False):
+        n = self.place(self.N.new("ShaderNodeMath"))
+        n.operation, n.use_clamp = op, clamp
+        self.feed((a, b, c), n.inputs)
+        return n.outputs[0]
+
+    def sep(self, color):
+        n = self.place(self.N.new("ShaderNodeSeparateColor"))
+        self.L.new(color, n.inputs[0])
+        return [n.outputs[i] for i in range(3)]
+
+    def comb(self, rgb):
+        n = self.place(self.N.new("ShaderNodeCombineColor"))
+        self.feed(rgb, n.inputs)
+        return n.outputs[0]
+
+    def lerp(self, a, b, f):
+        return self.m("MULTIPLY_ADD", self.m("SUBTRACT", b, a), f, a)
+
+    def overlay(self, a, b):
+        """a below 0.5: 2ab, else 1 - 2(1-a)(1-b)"""
+        low = self.m("MULTIPLY", self.m("MULTIPLY", a, b), 2.0)
+        inv = self.m("MULTIPLY", self.m("SUBTRACT", 1.0, a), self.m("SUBTRACT", 1.0, b))
+        return self.lerp(self.m("MULTIPLY_ADD", inv, -2.0, 1.0), low, self.m("LESS_THAN", a, 0.5))
 
 
 def road_details_group():
-    """Node group with the dry part of the L2IBLROAD / L2IBLCURB surface: static groove (rubber) and dust
-    from the road details map (R dust, G groove). RealRoad rubber, marbles and water are left out."""
+    """Node group with the dry surface of L2IBLROAD and L2IBLCURB, rebuilt from the compiled shader:
+    albedo (kerbs: blended with the second albedo by the blend mask), overlay and decal map, then rubber (G) and
+    dust (R) of the road details map, AO/specular map, normal maps. RealRoad rubber, marbles and water are left out."""
     g = bpy.data.node_groups.get(ROAD_GROUP)
     if g is not None:
         return g
     g = bpy.data.node_groups.new(ROAD_GROUP, "ShaderNodeTree")
 
-    def sock(name, kind, default=None, out=False):
+    def sock(name, kind="Float", default=0.0, out=False):
         s = g.interface.new_socket(name, in_out="OUTPUT" if out else "INPUT", socket_type="NodeSocket" + kind)
-        if default is not None:
+        if not out:
             s.default_value = default
-    black = (0.0, 0.0, 0.0, 1.0)
+    black, grey, flat = (0.0, 0.0, 0.0, 1.0), (0.5, 0.5, 0.5, 1.0), (0.5, 0.5, 1.0, 1.0)
     sock("Color", "Color", (0.2, 0.2, 0.2, 1.0))
-    sock("Roughness", "Float", 0.6)
+    sock("Roughness", default=0.6)
+    sock("Alt Color", "Color", (0.2, 0.2, 0.2, 1.0))
+    sock("Alt Roughness", default=0.6)
+    sock("Use Alt")
+    sock("Blend Mask", "Color", grey)
+    sock("Blend Default")
+    sock("Blend Bias", default=0.25)
+    sock("Overlay", "Color", grey)
+    sock("Overlay Roughness", default=0.5)
+    sock("Use Overlay")
+    sock("Mask Overlay")
+    sock("No Overlay Roughness", default=0.5)
+    sock("No Overlay Specular", default=0.5)
+    sock("Decal", "Color", grey)
+    sock("Decal Strength")
     sock("Road Details", "Color", black)
     sock("Groove Map", "Color", black)
     sock("Dust Mask", "Color", black)
     sock("Groove Color", "Color", black)
-    sock("Groove Roughness", "Float", 0.6)
+    sock("Groove Roughness", default=0.6)
+    sock("Groove Specular", default=1.0)
     sock("Dust Color", "Color", (0.4, 0.3, 0.1, 1.0))
-    sock("Dust Roughness", "Float", 0.8)
-    sock("Dust Amount", "Float", 0.0)
+    sock("Dust Roughness", default=0.8)
+    sock("Dust Specular", default=1.0)
+    sock("Dust Amount")
+    sock("Show Details", default=1.0)
+    sock("Base Specular", default=0.5)
+    sock("Specular Map", "Color", grey)
+    sock("Use Specular Map")
+    sock("Roughness Adjust", default=0.5)
+    sock("Specular Adjust", default=0.5)
+    sock("Normal", "Color", flat)
+    sock("Normal Alt", "Color", flat)
+    sock("Use Normal Alt")
+    sock("Normal Intensity", default=1.0)
+    sock("Flip Green", default=1.0)
     sock("Color", "Color", out=True)
-    sock("Roughness", "Float", out=True)
-    N, L = g.nodes, g.links
-    gin, gout = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
-    gin.location, gout.location = (-1400, 0), (900, 0)
+    sock("Roughness", out=True)
+    sock("Specular Level", out=True)
+    sock("Normal", "Color", out=True)
+    t = _Nodes(g)
+    M, lerp, sep, comb = t.m, t.lerp, t.sep, t.comb
+    gin, gout = t.N.new("NodeGroupInput"), t.N.new("NodeGroupOutput")
     I = gin.outputs
-    k = [0]
+    rdt, groove_map, mask = sep(I["Road Details"]), sep(I["Groove Map"]), sep(I["Dust Mask"])
+    blend = sep(I["Blend Mask"])[0]
 
-    def sep(color):
-        n = N.new("ShaderNodeSeparateColor")
-        n.location = (-1150, 200 - 160 * k[0])
-        k[0] += 1
-        L.new(color, n.inputs[0])
-        return n.outputs
+    # second albedo: shown where the blend mask is low
+    bias = M("MAXIMUM", I["Blend Bias"], 1e-5)
+    first = M("DIVIDE", M("SUBTRACT", blend, M("MULTIPLY", rdt[2], I["Blend Default"])), bias, clamp=True)
+    second = M("MULTIPLY", M("SUBTRACT", 1.0, first), I["Use Alt"])
+    rgb = [lerp(a, b, second) for a, b in zip(sep(I["Color"]), sep(I["Alt Color"]))]
+    rough = lerp(I["Roughness"], I["Alt Roughness"], second)
+    spec = lerp(I["Base Specular"], sep(I["Specular Map"])[0], I["Use Specular Map"])
+    nx, ny = [lerp(a, b, M("MULTIPLY", second, I["Use Normal Alt"]))
+              for a, b in list(zip(sep(I["Normal"]), sep(I["Normal Alt"])))[:2]]
 
-    def M(op, a, b=None, c=None, clamp=False):
-        n = N.new("ShaderNodeMath")
-        n.operation, n.use_clamp = op, clamp
-        n.location = (-1000 + 130 * k[0], -300)
-        k[0] += 1
-        for i, v in enumerate((a, b, c)):
-            if v is None:
-                continue
-            if hasattr(v, "node"):
-                L.new(v, n.inputs[i])
-            else:
-                n.inputs[i].default_value = v
-        return n.outputs[0]
+    # overlay map, mixed with the square root of the albedo; B of the road details map and the mask switch it off
+    on = lerp(1.0, M("MULTIPLY", M("SUBTRACT", 1.0, rdt[2]), blend), I["Mask Overlay"])
+    over = sep(I["Overlay"])
+    mixed = []
+    for c, o in zip(rgb, over):
+        v = t.overlay(M("SQRT", M("MAXIMUM", c, 0.0)), lerp(0.5, o, on))
+        mixed.append(lerp(c, M("MINIMUM", M("MULTIPLY", v, v), 1.0), I["Use Overlay"]))
+    rough = lerp(rough, t.overlay(rough, lerp(I["No Overlay Roughness"], I["Overlay Roughness"], on)), I["Use Overlay"])
+    used = M("MULTIPLY", I["Use Overlay"], I["Mask Overlay"])
+    spec = lerp(spec, lerp(M("MULTIPLY", I["No Overlay Specular"], I["No Overlay Specular"]), spec, on), used)
+    nx, ny = [lerp(c, lerp(0.5, c, on), used) for c in (nx, ny)]
+    ds = M("MULTIPLY", rdt[2], I["Decal Strength"])
+    rgb = [M("MAXIMUM", M("MULTIPLY_ADD", M("SUBTRACT", d, 0.5), ds, c), 0.0) for c, d in zip(mixed, sep(I["Decal"]))]
 
-    def lerp_color(a, b, fac):
-        n = N.new("ShaderNodeMix")
-        n.data_type, n.clamp_factor = "RGBA", True
-        n.location = (-700 + 100 * k[0], 300)
-        ins = [x for x in n.inputs if x.enabled]       # Factor, A, B of the colour version
-        for v, x in zip((fac, a, b), ins):
-            L.new(v, x)
-        return next(x for x in n.outputs if x.enabled)
+    # static rubber and dust
+    amount = rdt[1]
+    light = M("MULTIPLY", groove_map[0], M("MINIMUM", M("MULTIPLY", amount, 1.5), 1.0))
+    heavy = M("MULTIPLY", M("MULTIPLY", M("MAXIMUM", M("SUBTRACT", amount, 0.5), 0.0), 2.0), groove_map[1])
+    groove = M("MULTIPLY", M("MAXIMUM", light, heavy), I["Show Details"], clamp=True)
+    dust = M("MULTIPLY", M("MULTIPLY", M("SUBTRACT", rdt[0], mask[1]), 2.0, clamp=True),
+             M("MULTIPLY", M("MULTIPLY", I["Dust Amount"], 0.5), I["Show Details"]), clamp=True)
+    for name, k in (("Groove", groove), ("Dust", dust)):
+        rgb = [lerp(c, q, k) for c, q in zip(rgb, sep(I[name + " Color"]))]
+        rough = lerp(rough, I[name + " Roughness"], k)
+        spec = lerp(spec, M("MULTIPLY", I[name + " Specular"], I[name + " Specular"]), k)
+    t.L.new(comb(rgb), gout.inputs["Color"])
 
-    def lerp(a, b, fac):
-        return M("MULTIPLY_ADD", M("SUBTRACT", b, a), fac, a)
-
-    rdt, gr, mask = sep(I["Road Details"]), sep(I["Groove Map"]), sep(I["Dust Mask"])
-    amount = rdt["Green"]
-    light = M("MULTIPLY", gr["Red"], M("MINIMUM", M("MULTIPLY", amount, 1.5), 1.0))
-    heavy = M("MULTIPLY", M("MULTIPLY", M("MAXIMUM", M("SUBTRACT", amount, 0.5), 0.0), 2.0), gr["Green"])
-    groove = M("MAXIMUM", light, heavy)
-    dust = M("MULTIPLY", M("MULTIPLY", M("SUBTRACT", rdt["Red"], mask["Green"]), 2.0, clamp=True),
-             M("MULTIPLY", I["Dust Amount"], 0.5))
-    col = lerp_color(I["Color"], I["Groove Color"], groove)
-    col = lerp_color(col, I["Dust Color"], dust)
-    rough = lerp(lerp(I["Roughness"], I["Groove Roughness"], groove), I["Dust Roughness"], dust)
-    L.new(col, gout.inputs["Color"])
-    L.new(rough, gout.inputs["Roughness"])
+    r2 = M("MULTIPLY", I["Roughness Adjust"], 2.0)      # 0..0.5 scales the map, 0.5..1 pulls it towards 1
+    rough = lerp(M("MULTIPLY", rough, M("MINIMUM", r2, 1.0)), 1.0, M("SUBTRACT", r2, 1.0, clamp=True))
+    t.L.new(M("ADD", rough, 0.05, clamp=True), gout.inputs["Roughness"])
+    t.L.new(M("MULTIPLY", M("MULTIPLY", I["Specular Adjust"], I["Specular Adjust"]), spec), gout.inputs["Specular Level"])
+    x, y = [M("MULTIPLY", M("MULTIPLY_ADD", c, 2.0, -0.996078), I["Normal Intensity"]) for c in (nx, ny)]
+    z = M("SQRT", M("MAXIMUM", M("SUBTRACT", 1.0, M("MULTIPLY_ADD", x, x, M("MULTIPLY", y, y))), 0.0))
+    y = M("MULTIPLY", y, M("MULTIPLY_ADD", I["Flip Green"], -2.0, 1.0))
+    t.L.new(comb([M("MULTIPLY_ADD", c, 0.5, 0.5) for c in (x, y, z)]), gout.inputs["Normal"])
+    gin.location, gout.location = (0, 0), (500 + 170 * (t.k // 6), 0)
     return g
+
+
+def _road_nodes(mat, bsdf, slot_nodes, mdef, preflags, cb, flip_green, details):
+    """Connect the images of a L2IBLROAD / L2IBLCURB material through the surface group."""
+    nt = mat.node_tree
+    nodes, links = nt.nodes, nt.links
+    grp = nodes.new("ShaderNodeGroup")
+    grp.node_tree = road_details_group()
+    grp.label = ROAD_GROUP
+    grp.location, grp.width = (-500, 400), 220
+    I = grp.inputs
+    shader = mdef.get("shader", "")
+
+    def image(slot, color, alpha=None):
+        n = slot_nodes.get(slot)
+        k = _known(slot, shader)
+        if n is None or (k is not None and k.map_flag and preflags.get(k.map_flag) == "@Undef"):
+            return False
+        links.new(n.outputs["Color"], I[color])
+        if alpha:
+            links.new(n.outputs["Alpha"], I[alpha])
+        return True
+
+    def value(section, name, default):
+        g = cb.get(section)
+        v = g.get(name) if isinstance(g, dict) else None
+        return float(v) if isinstance(v, (int, float)) else default
+
+    def color(section, default):
+        g = cb.get(section)
+        return _squared(g.get("Albedo") if isinstance(g, dict) else None, default)
+    alb = slot_nodes["albedomap"]
+    packed = preflags.get("ROUGHNESSALBEDOALPHA", "@Null") != "@Undef"
+    links.new(alb.outputs["Color"], I["Color"])
+    if packed:
+        links.new(alb.outputs["Alpha"], I["Roughness"])
+    else:
+        I["Roughness"].default_value = value("BaseMat", "Roughness", 0.6)
+    if image("albedoaltmap", "Alt Color", "Alt Roughness"):
+        I["Use Alt"].default_value = 1.0
+        if image("normalaltmap", "Normal Alt"):
+            I["Use Normal Alt"].default_value = 1.0
+    mask = image("blendwetmaskmap", "Blend Mask")
+    I["Blend Default"].default_value = value("Albedo_Blend", "Default", 0.0)
+    I["Blend Bias"].default_value = value("Albedo_Blend", "MixBias", 0.25)
+    if image("overlaymap", "Overlay", "Overlay Roughness"):
+        I["Use Overlay"].default_value = 1.0
+        I["Mask Overlay"].default_value = float(mask and preflags.get("USEOVERLAYMASK", "@Null") != "@Undef")
+    I["No Overlay Roughness"].default_value = value("No_Overlay_Base", "Roughness", 0.5)
+    I["No Overlay Specular"].default_value = value("No_Overlay_Base", "Specular", 0.5)
+    if image("decalmap", "Decal"):
+        I["Decal Strength"].default_value = value("Detail", "Strength", 1.0)
+    if image("roaddetailsmap", "Road Details"):
+        image("groovemap", "Groove Map")
+        if not image("marbledustmaskmap", "Dust Mask"):
+            I["Dust Mask"].default_value = (1.0, 1.0, 1.0, 1.0)
+    I["Show Details"].default_value = 1.0 if details else 0.0
+    I["Groove Color"].default_value = color("Groove", (0.0, 0.0, 0.0, 1.0))
+    I["Groove Roughness"].default_value = value("Groove", "Roughness", 0.6)
+    I["Groove Specular"].default_value = value("Groove", "Specular", 1.0)
+    I["Dust Color"].default_value = color("Dust", (0.4, 0.3, 0.1, 1.0))
+    I["Dust Roughness"].default_value = value("Dust", "Roughness", 0.8)
+    I["Dust Specular"].default_value = value("Dust", "Specular", 1.0)
+    dusty = preflags.get("DUSTEFFECTS", "@Null") != "@Undef"
+    I["Dust Amount"].default_value = value("Dust", "OverallScale", 0.0) if dusty else 0.0
+    I["Base Specular"].default_value = value("BaseMat", "Spec", 0.5)
+    if image("aospecularmap", "Specular Map"):
+        I["Use Specular Map"].default_value = 1.0
+    I["Roughness Adjust"].default_value = value("Material_Adjust", "Roughness", 0.5)
+    I["Specular Adjust"].default_value = value("Material_Adjust", "Specular", 0.5)
+    image("normalmap", "Normal")
+    I["Normal Intensity"].default_value = value("Material_Adjust", "NormalIntensity", 1.0)
+    I["Flip Green"].default_value = 1.0 if flip_green else 0.0
+
+    O = grp.outputs
+    if json_cutout(mdef) or "SRCALPHA" in str(mdef.get("srcBlend", "")).upper():
+        links.new(alb.outputs["Alpha"], bsdf.inputs["Alpha"])
+    out, tint = O["Color"], albedo_tint(cb)
+    if tint:
+        tn = tint_node(nt, out, tint)
+        tn.location = (-200, 480)
+        out = tn.outputs["Vector"]
+    links.new(out, bsdf.inputs["Base Color"])
+    links.new(O["Roughness"], bsdf.inputs["Roughness"])
+    if "Specular IOR Level" in bsdf.inputs:
+        links.new(O["Specular Level"], bsdf.inputs["Specular IOR Level"])
+    nm = nodes.new("ShaderNodeNormalMap")
+    nm.location = (-220, 100)
+    links.new(O["Normal"], nm.inputs["Color"])
+    links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 TERRAIN_GROUP = "rF2 Terrain Blend"
@@ -657,9 +828,9 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
     sh = mdef.get("shader", "")
     glow = emissive_strength(mdef, night, emission_scale)
     glow_mask = preflags.get("EMISSIVEMAP") not in (None, "@Undef")
-    details = road_details and preflags.get("ROADDETAILSMAP", "@Undef") != "@Undef"
     maps = {}
-    terrain = str(sh).upper() == "L2IBLTERRAIN"
+    terrain, road = str(sh).upper() == "L2IBLTERRAIN", str(sh).upper() in ROAD_SHADERS
+    grouped = TERRAIN_SLOTS if terrain else ROAD_SLOTS if road else ()
     slot_nodes, mix_b = {}, None
     textures = [t for t in (mdef.get("textures") or []) if t.get("Texture") and not t.get("runtime")
                 and not t.get("inactive") and not str(t.get("Name", "")).startswith(":")]
@@ -699,13 +870,14 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
                 pass
         links.new(vector_for(_uv_source(slot, preflags, sh), _uv_scale(slot, uvscale, sh)), node.inputs["Vector"])
         sl = slot.lower()
-        if terrain and sl in TERRAIN_SLOTS:
+        if sl in grouped and sl not in slot_nodes:
             slot_nodes[sl] = node
             node.location = (-900, 700 - 290 * len(slot_nodes))
-            try:
-                img.alpha_mode = "CHANNEL_PACKED"    # alpha is a data channel
-            except (AttributeError, TypeError):
-                pass
+            if not (road and sl == "albedomap" and preflags.get("ROUGHNESSALBEDOALPHA") == "@Undef"):
+                try:
+                    img.alpha_mode = "CHANNEL_PACKED"    # alpha is a data channel
+                except (AttributeError, TypeError):
+                    pass
             if sl == "mixspecularmap":               # the shader reads this map twice, at two scales
                 mix_b = nodes.new("ShaderNodeTexImage")
                 mix_b.label = "%s (second scale): %s" % (slot, tname)
@@ -718,8 +890,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
             albedo = (node, sl)
         elif normal is None and sl in NORMAL_SLOTS:
             normal = node
-        elif (details and sl in ("roaddetailsmap", "groovemap", "marbledustmaskmap")) or (
-                glow and glow_mask and sl == "emissivemap"):
+        elif glow and glow_mask and sl == "emissivemap":
             maps[sl] = node
             try:
                 img.alpha_mode = "CHANNEL_PACKED"    # alpha is a data channel
@@ -730,6 +901,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
 
     if terrain and "albedoroughamap" in slot_nodes:
         _terrain_nodes(mat, bsdf, slot_nodes, mix_b, preflags, cb, flip_green)
+    if road and "albedomap" in slot_nodes:
+        _road_nodes(mat, bsdf, slot_nodes, mdef, preflags, cb, flip_green, road_details)
     if albedo and bsdf:
         node, sl = albedo
         node.location = (-500, 300)
@@ -746,27 +919,6 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
             except (AttributeError, TypeError):
                 pass
             rough_out = node.outputs["Alpha"]
-        if "roaddetailsmap" in maps:
-            grp = nodes.new("ShaderNodeGroup")
-            grp.node_tree = road_details_group()
-            grp.label = ROAD_GROUP
-            grp.location = (-420, 480)
-            links.new(color, grp.inputs["Color"])
-            grp.inputs["Roughness"].default_value = bsdf.inputs["Roughness"].default_value
-            if rough_out is not None:
-                links.new(rough_out, grp.inputs["Roughness"])
-            for key, inp in (("roaddetailsmap", "Road Details"), ("groovemap", "Groove Map"),
-                             ("marbledustmaskmap", "Dust Mask")):
-                if key in maps:
-                    links.new(maps[key].outputs["Color"], grp.inputs[inp])
-            gv, dv = cb.get("Groove") or {}, cb.get("Dust") or {}
-            grp.inputs["Groove Color"].default_value = _squared(gv.get("Albedo"), (0.0, 0.0, 0.0, 1.0))
-            grp.inputs["Dust Color"].default_value = _squared(dv.get("Albedo"), (0.4, 0.3, 0.1, 1.0))
-            grp.inputs["Groove Roughness"].default_value = float(gv.get("Roughness", 0.6))
-            grp.inputs["Dust Roughness"].default_value = float(dv.get("Roughness", 0.8))
-            dusty = preflags.get("DUSTEFFECTS", "@Null") != "@Undef"
-            grp.inputs["Dust Amount"].default_value = float(dv.get("OverallScale", 0.0)) if dusty else 0.0
-            color, rough_out = grp.outputs["Color"], grp.outputs["Roughness"]
         if rough_out is not None:
             links.new(rough_out, bsdf.inputs["Roughness"])
         tint = albedo_tint(cb)
