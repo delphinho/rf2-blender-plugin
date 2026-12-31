@@ -1,5 +1,7 @@
 # rFactor 2 GMT / SCN / Material JSON for Blender
 
+![Two formula cars in front of a grandstand, imported with the add-on and rendered in Blender](docs/images/hero_corner.jpg)
+
 Blender add-on to **import and export** rFactor 2 tracks and cars directly, without going through 3DSimEd:
 
 - **GMT** (gMotor2 meshes): import and export with normals, 4 UV sets, vertex colours, tangents and collision table.
@@ -10,9 +12,14 @@ Blender add-on to **import and export** rFactor 2 tracks and cars directly, with
 - **Road details map (RDT)**: rubber and dust generated from the track, or tuned per material.
 - **Cars** (VEH, GEN): import with livery, export with new parts and new liveries.
 
-![Car with the rF2 Materials panel](docs/images/panel_car_materials.jpg)
+| | |
+|---|---|
+| ![Wireframe on the left, finished materials on the right](docs/images/import_split.jpg)<br>**From mesh to material**: imported GMTs and the preview of their material JSONs | ![Coloured driving lines on a track](docs/images/aiw_lines.jpg)<br>**AIW**: driving paths and cut corridor, editable in the 3D View |
+| ![The same road without and with rubber](docs/images/road_details.jpg)<br>**Road details**: the same road without and with rubber | ![The same scene in the morning, at noon and in the evening](docs/images/time_of_day.jpg)<br>**Sky and sun** at 8:18, 13:00 and 17:30 |
 
-📖 **How to edit and export AIW, CAM, RDT, materials, SCN, animations and cars: [docs/EDITING.md](docs/EDITING.md)**, with pictures of all panels.
+<sub>All pictures: track and cars imported with version 1.5.1, rendered in Blender with Cycles.</sub>
+
+📖 **How to edit and export AIW, CAM, RDT, materials, SCN, animations and cars: [docs/EDITING.md](docs/EDITING.md)**
 
 Tested with Blender 5.2 (works from 4.2). The GMT format is not officially documented; it was reverse engineered from real files, see [`docs/FORMAT.md`](docs/FORMAT.md).
 
@@ -36,7 +43,8 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - **Cars**: *File → Import → rFactor 2 Vehicle (.veh / .gen)*, or drop the file into the 3D View. A VEH brings the livery and its material JSON. Options: detail level, viewing distance (LOD), GenString, cockpit view meshes, collision and shadow meshes, place at the 3D cursor, create sky and sun. The car's GMTs and textures must lie in folders (as in ModDev); MAS archives are not opened. Move the car with its empty. It is not part of the track: GMT and SCN exports of the track skip it.
 - **Material editor**: 3D View sidebar (N) → tab *rF2 Materials*, with a panel for the track and one for cars. Choose a material in the list (or with *Material of Active Object*); the page below is laid out like rFactor 2's own Material Editor and every change is visible at once. *Save To /ModDev* writes the JSON to its source, for cars next to the VEH under the livery's name; the previous file is kept as `.bak`.
 - **Road details (RDT) in one place**: 3D View sidebar (N) → tab *rFactor 2*. All materials with a `roadDetailsMap` are listed with dust strength and colour, rubber colour, pattern scale and the RealRoad switches; changes show up in the preview at once. The buttons next to a material select its objects, copy its values to all others or remove the map. Road and kerb materials without the map are listed below and can be switched on. Export the JSONs to use the changes in rF2.
-- **rF2 Scene** (sidebar tab *rFactor 2*): shows or hides all non-render objects, the AIW lines and the cameras with one click each.
+- **rF2 Scene** (sidebar tab *rFactor 2*): shows or hides all non-render objects, the AIW lines, the cameras, billboards and spectators with one click each. *Session* (Race, Practice), *Detail* (Full to Low) and *Distance* choose which objects are shown, by their VisGroups and LODIn / LODOut. Hidden objects are exported as well.
+- **Load Spectators** (SCN import, on by default): when it is off, spectators are left out but stay in the SCN. The panel *rF2 Scene* can load them later.
 - **Sky and Sun** (panel *rF2 Scene*, also a checkbox in the SCN import): creates sky and sun light for the chosen time. Place, date and start time are read from the GDB file. *North* turns the path of the sun, because the north direction of a track is often not stated in its files. The sky is a clear one without clouds and not the sky of rF2.
 - **AIW** (sidebar tab *rFactor 2* → *rF2 AIW*): *Load AIW of Track* reads the file next to the SCN. The pencil next to a line opens it for editing, G moves points, O adds proportional editing. *Show Cut Track* shows the legal width at every waypoint like the ModDev AIW editor, or as coloured areas (white and blue legal, red cut). *Apply Moved Points* puts corridors and paths back onto the cross lines of their waypoints. *Set Values* and *Corridor from Road Meshes* change widths for selected points or the whole track. Points can be moved, but not added or deleted. After larger changes the AI should learn its paths again in the game.
 - **Cameras** (*rF2 Cameras (CAM)*): activation zones are points with a radius (G move, E add, X delete). *Zones along the Track* places them along the AIW. TrackingCams are shown looking at the middle of their zones. The first `Fov` value is used as the vertical angle of the Blender camera.
@@ -110,7 +118,9 @@ They read the files, rewrite them in memory and compare the result with the orig
 | `rf2_vehexport.py` | export of cars: GEN, VEH, livery |
 | `rf2_editor.py` | sidebar panels of the material editor |
 | `rf2_editor_schema.json` | flags, parameters, ranges and defaults per shader |
-| `rf2_materials.py` | preview nodes from JSON |
+| `rf2_materials.py`, `rf2_surface.py` | preview nodes from JSON; formulas for blended maps, water and foliage |
+| `rf2_billboard.py` | pictures that turn towards the camera |
+| `rf2_visibility.py` | session, detail, viewing distance and shadows as in the game |
 | `rf2_aiw.py`, `rf2_cam.py`, `rf2_lines.py` | AIW, cameras, display of their lines and zones |
 | `rf2_sky.py` | sky and sun |
 | `rf2_rdtgen.py`, `rf2_dds.py` | RDT generator, DXT5 writer |
