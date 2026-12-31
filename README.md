@@ -17,7 +17,11 @@ Blender add-on to **import and export** rFactor 2 tracks and cars directly, with
 | ![Wireframe on the left, finished materials on the right](docs/images/import_split.jpg)<br>**From mesh to material**: imported GMTs and the preview of their material JSONs | ![Coloured driving lines on a track](docs/images/aiw_lines.jpg)<br>**AIW**: driving paths and cut corridor, editable in the 3D View |
 | ![The same road without and with rubber](docs/images/road_details.jpg)<br>**Road details**: the same road without and with rubber | ![The same scene in the morning, at noon and in the evening](docs/images/time_of_day.jpg)<br>**Sky and sun** at 8:18, 13:00 and 17:30 |
 
-<sub>All pictures: track and cars imported with version 1.5.1, rendered in Blender with Cycles.</sub>
+![Blender with an imported track, two cars and the add-on's sidebar](docs/images/ui_window.jpg)
+
+*Track and cars in the 3D View, with the panel rF2 Scene in the sidebar.*
+
+<sub>Renders: track and cars imported with version 1.5.1, rendered in Blender with Cycles. Screenshots of the interface were taken in an older Blender, so Blender's own menu entries can differ from yours. Track: Springfield Hills Motorpark. Car: Skip Barber from the rFactor 2 developer files by Studio 397.</sub>
 
 📖 **How to edit and export AIW, CAM, RDT, materials, SCN, animations and cars: [docs/EDITING.md](docs/EDITING.md)**, with pictures of all panels
 
@@ -33,6 +37,9 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 ## Usage
 
 ### Import
+
+![File, Import with the rFactor 2 entries](docs/images/ui_import_menu.jpg)
+
 - *File → Import → rFactor 2 GMT (.gmt)*: one or more GMTs, drag & drop works too.
 - *File → Import → rFactor 2 Scene (.scn)*: all instances of an SCN. The Locations folder (`ModDev\Locations`) is detected automatically or can be set in the dialog.
 - Material JSONs from the `MaterialPath` are always read. "JSON Material Preview" (on by default) also shows them as Blender materials (approximation, including BC5 normal maps whose blue channel is reconstructed, and `AlbedoTint`).
@@ -67,6 +74,8 @@ Tested with Blender 5.2 (works from 4.2). The GMT format is not officially docum
 - **Object → rFactor 2: Select Modified / Mark as Unchanged**.
 
 ### Export
+![File, Export with the rFactor 2 entries](docs/images/ui_export_menu.jpg)
+
 *File → Export → rFactor 2 (.gmt / .scn / .json)*. GMT, SCN and JSON can be selected individually.
 
 | Option | Meaning |

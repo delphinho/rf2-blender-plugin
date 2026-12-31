@@ -28,6 +28,10 @@ Everything below is in the sidebar of the 3D View (press **N**), in the tabs **r
 
 Hidden objects are always exported too.
 
+<img src="images/dialog_import_scn.png" width="300" alt="Options of the SCN import dialog">
+
+*Options in the import dialog of the SCN.*
+
 <img src="images/panel_scene.png" width="300" alt="Panel rF2 Scene in the Blender sidebar">
 
 ![The same scene at 8:18, 13:00 and 17:30](images/time_of_day.jpg)
@@ -39,6 +43,10 @@ Hidden objects are always exported too.
 ![Fast path in green, left and right path in blue, cut corridor in red](images/aiw_lines.jpg)
 
 *Fast path, left and right path and cut corridor. The lines are drawn thicker for this picture.*
+
+![AIW lines and cut track in the 3D View](images/ui_aiw.jpg)
+
+*The same corner in the 3D View, with Show Cut Track switched on.*
 
 <img src="images/panel_aiw.png" width="300" alt="Panel rF2 AIW in the Blender sidebar">
 
@@ -70,6 +78,10 @@ The AIW is shown as lines: waypoints, Fast Path, Left Path, Right Path, road wid
 - After larger changes, let the AI learn its paths again in the game.
 
 ## CAM: TV cameras
+
+![TV camera and its activation zones in the 3D View](images/ui_cameras.jpg)
+
+*A TrackingCam with its activation zones.*
 
 <img src="images/panel_cam.png" width="300" alt="Panel rF2 Cameras (CAM) in the Blender sidebar">
 
@@ -105,11 +117,15 @@ Move the view to the place you want and click **Add Camera Here**. The settings 
 
 <img src="images/panel_rdt.png" width="300" alt="Panel rF2 Road Details (RDT) in the Blender sidebar">
 
+![Road details panel next to the road](images/ui_road_details.jpg)
+
 **Tune the look** with *rF2 Road Details (RDT)*. It lists every material that uses the map, with dust strength, dust colour, rubber colour and pattern scale. Changes are visible at once and can be copied to all materials. Export the JSONs to use them in rF2.
 
 ## Material JSON
 
 ![Car on the main straight with finished materials](images/car_pit_straight.jpg)
+
+![Material of the road in the tab rF2 Materials](images/ui_track_materials.jpg)
 
 <img src="images/panel_track_materials.png" width="340" alt="Panel Track Materials in the Blender sidebar">
 
@@ -135,7 +151,15 @@ The tab **rF2 Materials** has one panel for the track and one for cars. The page
 
 Sky, sun and the AIW and camera helpers are never written into the SCN.
 
+<img src="images/dialog_export.png" width="300" alt="Options of the track export dialog">
+
+*Options in the export dialog of the track.*
+
 ## ANM: animations
+
+![Animated cameraman with the panels rFactor 2 Instance and rFactor 2 Animation](images/ui_object_properties.jpg)
+
+<img src="images/panel_object.png" width="380" alt="Panels rFactor 2 Instance (SCN) and rFactor 2 Animation in the Object Properties">
 
 1. Select an animated mesh and open *Object Properties → rFactor 2 Animation*.
 2. **New Animation** copies the one shown, or starts from the bind pose.
@@ -158,6 +182,8 @@ Sky, sun and the AIW and camera helpers are never written into the SCN.
    - with *As New Livery*, also a new VEH with its textures and JSON.
 
 By default this goes into a folder of your choice, with the subfolders of the car. Copy it over the car when you are happy with it.
+
+<img src="images/dialog_export_vehicle.png" width="300" alt="Options of the vehicle export dialog">
 
 <img src="images/panel_car_materials.png" width="340" alt="Panel Car Materials in the Blender sidebar">
 
