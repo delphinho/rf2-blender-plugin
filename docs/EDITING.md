@@ -119,6 +119,8 @@ Move the view to the place you want and click **Add Camera Here**. The settings 
 
 ![Road details panel next to the road](images/ui_road_details.jpg)
 
+*The panel next to the road it changes, with one material opened.*
+
 **Tune the look** with *rF2 Road Details (RDT)*. It lists every material that uses the map, with dust strength, dust colour, rubber colour and pattern scale. Changes are visible at once and can be copied to all materials. Export the JSONs to use them in rF2.
 
 ## Material JSON
@@ -127,7 +129,7 @@ Move the view to the place you want and click **Add Camera Here**. The settings 
 
 ![Material of the road in the tab rF2 Materials](images/ui_track_materials.jpg)
 
-<img src="images/panel_track_materials.png" width="340" alt="Panel Track Materials in the Blender sidebar">
+*The road material in the tab rF2 Materials.*
 
 <details>
 <summary>Show the whole panel</summary>
@@ -159,6 +161,8 @@ Sky, sun and the AIW and camera helpers are never written into the SCN.
 
 ![Animated cameraman with the panels rFactor 2 Instance and rFactor 2 Animation](images/ui_object_properties.jpg)
 
+*An animated cameraman, with his SCN entries and animation in the Object Properties.*
+
 <img src="images/panel_object.png" width="380" alt="Panels rFactor 2 Instance (SCN) and rFactor 2 Animation in the Object Properties">
 
 1. Select an animated mesh and open *Object Properties → rFactor 2 Animation*.
@@ -184,6 +188,8 @@ Sky, sun and the AIW and camera helpers are never written into the SCN.
 By default this goes into a folder of your choice, with the subfolders of the car. Copy it over the car when you are happy with it.
 
 <img src="images/dialog_export_vehicle.png" width="300" alt="Options of the vehicle export dialog">
+
+*Options in the export dialog of the car.*
 
 <img src="images/panel_car_materials.png" width="340" alt="Panel Car Materials in the Blender sidebar">
 
