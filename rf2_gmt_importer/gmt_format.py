@@ -618,6 +618,31 @@ def weights_to_skin(idx, w):
     return out
 
 
+def billboard_box(sections):
+    """(min, max) of the unfolded billboards, or None. Their corners lie on one point, the fourth UV set holds the
+    distance to it (u sideways in any direction, v upwards). The header box has to hold the pictures, otherwise
+    rF2 stops drawing them too early at the edge of the screen."""
+    lo, hi = [], []
+    for s in sections:
+        t = s.vertices[np.asarray(s.indices, np.int64)]
+        p, uv = t["pos"], t["uv"][:, :, 3].astype(np.float64)
+        a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+        on = ((p[:, 0] == p[:, 1]).all(1) & (p[:, 0] == p[:, 2]).all(1)
+              & (np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-9))
+        if on.any():
+            q, w = p[on].reshape(-1, 3).astype(np.float64), uv[on].reshape(-1, 2)
+            side = np.abs(w[:, 0])
+            lo.append((q - np.stack([side, -w[:, 1], side], 1)).min(0))
+            hi.append((q + np.stack([side, w[:, 1], side], 1)).max(0))
+    return (np.min(lo, 0), np.max(hi, 0)) if lo else None
+
+
+def header_box(data):
+    """(min, max) of the bounding box in the header"""
+    c = np.frombuffer(data, "<f4", 24, 8).reshape(8, 3)
+    return c.min(0), c.max(0)
+
+
 def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
                     pivot=(0.0, 0.0, 0.0), origin=(0.0, 0.0, 0.0), flags=None, bone_table=b"",
                     bounds=None):
@@ -647,9 +672,10 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
     pos = verts["pos"].astype(np.float32)
     pmin = pos.min(0).astype(np.float64)
     pmax = pos.max(0).astype(np.float64)
-    if bounds is not None:
-        pmin = np.minimum(pmin, np.asarray(bounds[0], np.float64))
-        pmax = np.maximum(pmax, np.asarray(bounds[1], np.float64))
+    for box in (bounds, billboard_box(sections)):
+        if box is not None:
+            pmin = np.minimum(pmin, np.asarray(box[0], np.float64))
+            pmax = np.maximum(pmax, np.asarray(box[1], np.float64))
     center = ((pmin + pmax) / 2.0).astype(np.float32)
     radius = np.float32(np.linalg.norm(pmax - pmin) / 2.0)
 
@@ -732,6 +758,7 @@ def write_gmt_bytes(name, sections, material_blocks, lod_out=500.0, lod_in=0.0,
 
 def raw_sections_from_file(data):
     """Read sections exactly as stored (GMT space), for lossless re-writing/tests."""
+    data = packed_layout(data)
     nv, vo, ni, io, ns, so = struct.unpack_from("<6I", data, 0x13C)
     V = np.frombuffer(data, VERTEX_DTYPE, nv, vo + 4)
     I = np.frombuffer(data, "<u2", ni, io + 4)

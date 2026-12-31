@@ -351,7 +351,7 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
             if matlib is None or matlib.get(gm.name) is None:
                 own = isinstance(matlib, rf2_vehicle.Livery) and matlib.livery_file(gm.name)
                 for t in gm.textures[1 if own else 0:]:
-                    if (finder.find(t, TEX_EXTS) is None and not t.upper().startswith("_DEFTEX")
+                    if (finder.find(t, TEX_EXTS) is None and not t.upper().startswith(rf2_materials.ENGINE_TEXTURES)
                             and rf2_materials.first_frame(finder, t, TEX_EXTS) is None):
                         missing.add(t)
             mat = _get_material(gm, finder, mat_cache, opts.use_alpha, matlib, missing,

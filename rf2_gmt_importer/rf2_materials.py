@@ -19,6 +19,7 @@ from . import rf2_billboard, rf2_surface
 UV_LAYER_NAMES = ("UV_A", "UV_B", "UV_C", "UV_D")
 ALBEDO_SLOTS = ("albedomap", "albedoroughmap", "albedoroughamap", "stex0", "diffusemap")
 NORMAL_GROUP = "rF2 Normal Decode"
+ENGINE_TEXTURES = ("_DEFTEX", "FXRENDERTARGET")            # made by the game: default maps, picture of video walls
 TERRAIN_SLOTS = ("albedoroughamap", "albedoroughbmap", "albedoroughcmap", "albedoroughdmap", "splattermap",
                  "splatteroverlaymap", "mixspecularmap", "patternmap", "normalamap", "normalbmap")
 
@@ -1140,7 +1141,7 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
             except RuntimeError:
                 img = None
         if img is None:
-            if not tname.upper().startswith("_DEFTEX"):
+            if not tname.upper().startswith(ENGINE_TEXTURES):
                 missing.add(tname)
             img = bpy.data.images.get(tname) or bpy.data.images.new(tname, 8, 8)
             img["gmt_missing"] = True

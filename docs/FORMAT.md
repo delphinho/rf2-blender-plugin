@@ -74,6 +74,7 @@ Skinned meshes: u32 #23 = palette size, u32 #24 = palette offset (rel. +4). The 
 **Billboards** (material flag `BILLBOARD` = `Default`, `Pointy` or `Cylindrical`; `@Undef` = none): all corners of a picture lie on the same point. The fourth UV set (`UV_D`) is not a texture coordinate but the distance of the corner to that point in metres, raw as stored (undo `1 − v` after an import). From the compiled vertex shader, in GMT space:
 - `t = normalize(camera − point)`, `right = normalize(t.z, 0, −t.x)`, `up = (0, 1, 0)`
 - `corner = point + right · u + up · v`
+- The bounding box, center and radius in the header hold the unfolded pictures: x and z ± `|u|`, y from the lowest to the highest `v` of each point.
 - The lighting uses `t` as normal. `Pointy` bends it towards the edges of the picture (not shown by the add-on).
 
 
