@@ -11,6 +11,7 @@ bl_info = {
     "category": "Import-Export",
 }
 
+import json
 import os
 import time
 from struct import error as struct_error
@@ -22,6 +23,7 @@ from bpy_extras.io_utils import ImportHelper
 from mathutils import Matrix
 
 from . import gmt_format, rf2_materials, rf2_export, rf2_matjson, rf2_scn, rf2_anim, rf2_rdt, ac_import
+from . import rf2_billboard, rf2_visibility
 from . import rf2_lines, rf2_aiw, rf2_cam, rf2_rdtgen, rf2_vehicle, rf2_vehexport, rf2_editor
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
@@ -246,6 +248,8 @@ def _weld(pos, tris, tri_mat, extra=None):
     side of double sided cards) get their own layer of vertices, so both sides keep their normals.
     extra: optional (n,k) uint8 per GMT vertex that must also match (bone weights)."""
     import numpy as np
+    if not len(tris):
+        return pos[:0], tris, tris, tri_mat, 0
     pk = np.ascontiguousarray(pos, dtype=np.float32).view(np.uint8).reshape(len(pos), 12)
     if extra is not None:
         pk = np.hstack([pk, np.ascontiguousarray(extra, dtype=np.uint8)])
@@ -302,12 +306,29 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
     tris = gmesh.triangles
     tri_mat = gmesh.tri_material
     weld = getattr(opts, "weld", True)
+    pics = rf2_billboard.find(gmesh, opts.matlib)
+    has_pics = bool(pics.any())
+    vert_src = None
 
-    if weld:
+    if weld and has_pics:                              # the corners of a billboard lie on one point: never merge them
+        verts, ctri, t0, m0, dropped = _weld(pos, tris[~pics], tri_mat[~pics],
+                                             gmesh.skin if gmesh.skinned else None)
+        own, ids = np.unique(tris[pics], return_inverse=True)
+        n0 = len(verts)
+        ctri = np.concatenate([ctri, ids.reshape(-1, 3) + n0])
+        verts = np.concatenate([verts, pos[own]])
+        tris, tri_mat = np.concatenate([t0, tris[pics]]), np.concatenate([m0, tri_mat[pics]])
+        vert_src = np.concatenate([np.full(n0, -1, np.int64), own])
+        pics = np.arange(len(tris)) >= len(t0)
+    elif weld:
         verts, ctri, tris, tri_mat, dropped = _weld(pos, tris, tri_mat,
                                                     gmesh.skin if gmesh.skinned else None)
     else:
         verts, ctri, dropped = pos, tris, 0
+        if has_pics:
+            vert_src = np.full(len(pos), -1, np.int64)
+            vert_src[tris[pics].ravel()] = tris[pics].ravel()
+    corner_pic = np.repeat(pics, 3) if has_pics else None
     corner = tris.ravel()                              # GMT vertex index per corner
     nv = len(verts)
     nt = len(ctri)
@@ -366,16 +387,22 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
         # (validate() would delete the back faces of double sided cards once vertices are welded)
         me.validate(clean_customdata=False)
 
+    if has_pics and len(me.loops) == nt * 3 and len(me.vertices) == nv:
+        rf2_billboard.store(me, gmesh, vert_src, corner, corner_pic, opts.scale)
     if nt:
-        me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), dtype=bool))
+        me.polygons.foreach_set("use_smooth", ~pics if len(pics) == len(me.polygons)
+                                else np.ones(len(me.polygons), dtype=bool))
     if opts.custom_normals and nt:
         if weld and len(me.loops) == nt * 3:
             want = np.ascontiguousarray(gmesh.normals[corner])
+            if has_pics:                               # zero: the normal of the unfolded picture
+                want[corner_pic] = 0.0
             me.normals_split_custom_set(want.tolist())
             me.update()
             got = np.empty(len(me.loops) * 3, np.float32)
             me.corner_normals.foreach_get("vector", got)
-            if np.abs(got.reshape(-1, 3) - want).max() > 0.01:
+            off = np.abs(got.reshape(-1, 3) - want).max(1)
+            if (off[~corner_pic] if has_pics else off).max(initial=0.0) > 0.01:
                 # Blender could not keep every normal on the welded mesh: build it unwelded instead
                 bpy.data.meshes.remove(me)
                 opts2 = _Opts()
@@ -383,7 +410,10 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
                 opts2.weld = False
                 return build_object(gmesh, name, context, collection, finder, mat_cache, opts2, missing)
         elif not weld and len(me.vertices) == nv:
-            me.normals_split_custom_set_from_vertices(gmesh.normals.tolist())
+            want = gmesh.normals.copy()
+            if has_pics:
+                want[vert_src >= 0] = 0.0
+            me.normals_split_custom_set_from_vertices(want.tolist())
     me.update()
 
     me["gmt_flags"] = int(gmesh.flags)
@@ -399,6 +429,8 @@ def build_object(gmesh, name, context, collection, finder, mat_cache, opts, miss
         # (matrix_world, not location: the change tracking reads it before Blender updates the scene)
         ob.matrix_world = Matrix.Translation([c * opts.scale for c in loc])
     collection.objects.link(ob)
+    if has_pics:
+        rf2_billboard.add_modifier(ob)
     if dropped:
         ob["rf2_dropped_triangles"] = dropped
     return ob
@@ -628,6 +660,15 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         name="Unchanged Texture Colours", default=True,
         description="Set the scene's view transform to Standard. Blender's default (AgX) makes grass, kerbs and "
                     "other strong colours paler than their textures")
+    load_spectators: BoolProperty(
+        name="Load Spectators", default=True,
+        description="Instances whose name starts with Crowd and billboards with a crowd material. Off: they are left "
+                    "out, but stay in the SCN when it is exported. The sidebar (rF2 Scene) can load them later")
+    only: StringProperty(default="", options={"HIDDEN", "SKIP_SAVE"})      # load just these instances of the SCN
+    like_game: BoolProperty(
+        name="Hide Stand-In Models", default=True,
+        description="Hide far models (LODIn) where a nearer one is there, and objects that are only for the circuit "
+                    "detail Low (VisGroups). They are imported and exported anyway; the sidebar (rF2 Scene) shows them")
     sky: BoolProperty(
         name="Create Sky and Sun", default=False,
         description="Sky and sun for the place, date and start time in the GDB file. Can be changed in the sidebar "
@@ -659,13 +700,27 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         layout.label(text="Locations folder (empty = auto):")
         layout.prop(self, "locations_dir", text="")
         self.draw_common(layout)
+        layout.prop(self, "load_spectators")
         layout.prop(self, "import_hidden")
+        layout.prop(self, "like_game")
         layout.prop(self, "game_colors")
         layout.prop(self, "sky")
         box = layout.box()
         box.label(text="Load as well")
         box.prop(self, "load_aiw")
         box.prop(self, "load_cam")
+
+    @staticmethod
+    def _is_crowd(inst, path, opts, cache):
+        if rf2_billboard.CROWD_NAME.match(inst.name):
+            return True
+        if path not in cache:
+            try:
+                cache[path] = rf2_billboard.CROWD_BYTES.search(open(path, "rb").read()) is not None \
+                    and rf2_billboard.is_crowd_mesh(gmt_format.read_gmt(path), opts.matlib)
+            except (gmt_format.GMTError, OSError, ValueError):
+                cache[path] = False
+        return cache[path]
 
     def _load_track_files(self, context, opts):
         """AIW and CAM next to the SCN. Problems with them never stop the import of the track."""
@@ -695,6 +750,9 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
             self.report({"ERROR"}, str(ex))
             return {"CANCELLED"}
         instances, mas_files = scn.instances, scn.mas_files
+        only = set(self.only.split("\n")) if self.only else None
+        if only:
+            instances = [i for i in instances if i.name in only]
 
         opts = _collect_opts(self)
         base = os.path.dirname(scn_path)
@@ -748,7 +806,7 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                     os.path.normcase(sc["rf2_locations_root"]):
                 self.report({"WARNING"}, "This SCN is in another Locations folder: its SearchPath entries "
                                          "will not resolve from the scene's SCN")
-        else:
+        elif not only:
             txt = bpy.data.texts.new("rf2_" + os.path.basename(scn_path))
             txt.from_string(scn_text.replace("\r\n", "\n"))
             sc["rf2_scn_text"] = txt.name
@@ -766,9 +824,12 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         imported_names = []
 
         scene_name = os.path.splitext(os.path.basename(scn_path))[0]
-        root = bpy.data.collections.new(scene_name)
-        (context.collection or context.scene.collection).children.link(root)
+        root = bpy.data.collections.get(scene_name + "_spectators") if only else None
+        if root is None:
+            root = bpy.data.collections.new(scene_name + ("_spectators" if only else ""))
+            (context.scene.collection if only else context.collection or context.scene.collection).children.link(root)
         hidden_coll = None
+        left_out = []
 
         t0 = time.time()
         mat_cache = {}
@@ -779,6 +840,7 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         loaded = {}
 
         jobs = [(inst, mf) for inst in instances for mf in inst.mesh_files]
+        crowd_files = {}
         wm = context.window_manager
         wm.progress_begin(0, max(1, len(jobs)))
         for i, (inst, mf) in enumerate(jobs):
@@ -789,6 +851,10 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
             path = mesh_finder.find(mf)
             if not path:
                 missing_mesh.append(mf)
+                continue
+            crowd = render and self._is_crowd(inst, path, opts, crowd_files)
+            if crowd and not self.load_spectators:
+                left_out.append(inst.name)
                 continue
             if render:
                 coll = root
@@ -812,6 +878,8 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                             ob[k] = src_ob[k]
                     ob.location = src_ob.location
                     ob["rf2_import_name"] = ob.name
+                    if any(rf2_billboard.is_modifier(m) for m in src_ob.modifiers):
+                        rf2_billboard.add_modifier(ob)
                 else:
                     ob = import_gmt_file(path, context, coll, opts, mat_cache, tex_finder,
                                          obj_name=name, missing=missing_tex)
@@ -831,16 +899,41 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
                     al = rf2_scn.anim_lines(scn_text, sp)
                     if al:
                         ob["scn_anims"] = "\n".join(al)
+                rf2_visibility.apply_shadows(ob)
+                if crowd:
+                    ob[rf2_visibility.SPECTATOR] = True
                 imported_names.append(inst.name)
                 objs.append(ob)
             except (gmt_format.GMTError, OSError, ValueError) as ex:
                 failed.append("%s: %s" % (mf, ex))
         wm.progress_end()
-        if not merging:
+        if only:
+            imported_names = [n for n in str(sc.get("rf2_imported_instances", "")).split("\n") if n] + (
+                [] if merging else imported_names)
+        if not merging or only:
             sc["rf2_imported_instances"] = "\n".join(imported_names)
+        if not only:
+            rest = rf2_visibility.skipped(sc) if merging else []
+            if left_out:
+                keep = {k: getattr(self, k) for k in _CommonProps.__annotations__}
+                keep.update(locations_dir=loc_root, import_hidden=self.import_hidden)
+                rest.append([os.path.abspath(scn_path), list(dict.fromkeys(left_out)), keep])
+                self.report({"INFO"}, "%d spectator object(s) not loaded" % len(left_out))
+            if rest:
+                sc[rf2_visibility.SKIPPED] = json.dumps(rest)
+            elif rf2_visibility.SKIPPED in sc:
+                del sc[rf2_visibility.SKIPPED]
         if opts.skeleton:
             _add_rigs(self, context, objs, _FileFinder(dirs), opts)
 
+        context.view_layer.update()
+        st = context.scene.rf2_track_tools
+        if not merging and not only:
+            st.session, st.crowd = "RACE", True
+            st.detail, st.lod = ("FULL", "BEST") if self.like_game else ("ALL", "ALL")
+        hidden = rf2_visibility.apply(context.scene)
+        if hidden:
+            self.report({"INFO"}, "%d object(s) of other detail levels or distances hidden (sidebar, rF2 Scene)" % hidden)
         _select(context, objs)
         _report_missing(self, missing_tex)
         if missing_mesh:
@@ -852,7 +945,7 @@ class IMPORT_OT_rf2_scn(Operator, ImportHelper, _CommonProps):
         self.report({"INFO"}, "Imported %d object(s) from %s in %.1fs%s" % (
             len(objs), os.path.basename(scn_path), time.time() - t0,
             " - added to %s" % os.path.basename(sc.get("rf2_scn_path", "")) if merging else ""))
-        if not merging:
+        if not merging and not only:
             self._load_track_files(context, opts)
             if self.game_colors:
                 rf2_rdtgen.set_game_colors(context.scene, True)

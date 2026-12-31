@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.5.0 – 2026-12-22
+## 1.5.0 – 2026-12-31
+- New: billboards (material flag `BILLBOARD`, e.g. spectators, distant forest). They were empty after the import, because all corners of a picture lie on one point. The mesh keeps these points; a Geometry Nodes modifier unfolds the pictures and turns them towards the active camera with the formula of the vertex shader. Exports write the original points, UVs, normals and tangents
+- New: "Load Spectators" in the SCN import (on by default). Spectators that are left out stay in the SCN, and the panel "rF2 Scene" can load them later. Switches "Spectators" and "Billboards" show and hide them
+- New in the panel "rF2 Scene": Session (Race, Practice, Both) and Detail (Full to Low) evaluate the VisGroups; Distance shows the best models, the models for the active camera (LODIn, LODOut) or all. After an import, far models that have a nearer one and stand-ins for Low are hidden. Hidden objects are exported as before
+- Shadows as in the SCN: objects with `ShadowObject` cast a shadow but are not seen in renders, objects without `ShadowCaster` cast none
+- JSON preview: foliage is lit with its stored normal from both sides like in the game; before, many leaves were black in Cycles
+- JSON preview: L2IBLSTANDARDBLEND shows its second maps. `ALBEDOFUNCTION` (Overlay, Multiply, MultiplySquare, Add, Subtract, Switch), `NORMALFUNCTION`, `ROUGHNESSFUNCTION` and `BLENDMASK` with the formulas of the compiled shader, checked with random values
+- JSON preview: metal/rough and AO/specular maps of the standard shaders, with the sliders of `Material_Adjust`. L2IBLWATER mixes both wave maps with the noise map and the water depth
 - New: import Assetto Corsa models (`.kn5`) with embedded textures and materials. Nodes animated in the track's `extension/ext_config.ini` (KSANIM animations, wind-driven rotors, scrolled rotor discs) become skinned rF2 meshes with an armature and an ANM file; everything else becomes ordinary meshes
 - GMT export: animated meshes can carry a box of their whole motion (`rf2_anim_bounds`), so objects that travel far from the bind pose are not culled
 - JSON preview: `AlbedoTint` is applied to the albedo with the shader's formula (colour x tint squared; colour or single number) and follows edits in the material panel. New button "All" next to "Update Preview" rebuilds the previews of all materials

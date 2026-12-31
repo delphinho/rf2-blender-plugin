@@ -15,6 +15,7 @@ from bpy_extras.io_utils import ExportHelper
 from mathutils import Vector
 
 from . import rf2_aiw as AI
+from . import rf2_billboard as BB
 from . import rf2_cam as CAM
 from . import rf2_dds as DDS
 from . import rf2_lines as LN
@@ -22,6 +23,7 @@ from . import rf2_matjson as MJ
 from . import rf2_rdt as RDT
 from . import rf2_shaders as SH
 from . import rf2_sky as SKY
+from . import rf2_visibility as VIS
 
 ROAD, KERB, HARD, SOFT, OPEN, SKIP = 1, 2, 3, 4, 5, 0       # OPEN: the road goes on (pit entry)
 
@@ -95,6 +97,27 @@ class RF2TrackTools(PropertyGroup):
                     "exported either way")
     show_aiw: BoolProperty(name="AIW", get=_aiw_get, set=_aiw_set, description="Show the AIW lines")
     show_cam: BoolProperty(name="Cameras", get=_cam_get, set=_cam_set, description="Show the CAM cameras and zones")
+    billboards: BoolProperty(
+        name="Billboards", get=lambda s: BB.shown(), set=lambda s, v: BB.show(v),
+        description="Pictures that turn towards the active camera, e.g. spectators")
+    crowd: BoolProperty(name="Spectators", default=True, update=VIS.update,
+                        description="Show the spectators in the 3D View and in renders. They are exported either way")
+    session: EnumProperty(name="Session", default="RACE", update=VIS.update, items=(
+        ("RACE", "Race", "As in a race: usually full grandstands"),
+        ("PRACTICE", "Practice", "As in practice: usually few spectators"),
+        ("BOTH", "Both", "Everything at the same time")),
+        description="Objects that the track shows only in some sessions (VisGroups 64, 256), e.g. spectators")
+    detail: EnumProperty(name="Detail", default="ALL", update=VIS.update, items=(
+        ("ALL", "Everything", "All objects, no matter what their VisGroups say"),
+        ("FULL", "Full", "Objects of the circuit detail Full"), ("HIGH", "High", ""), ("MEDIUM", "Medium", ""),
+        ("LOW", "Low", "With the simple objects that stand in for others on Low")),
+        description="Circuit detail setting of the game (VisGroups). Hidden objects are exported either way")
+    lod: EnumProperty(name="Distance", default="ALL", update=VIS.update, items=(
+        ("ALL", "All Models", "Near and far models at the same time"),
+        ("BEST", "Best Models", "Hide far models where there is a nearer model of the same thing"),
+        ("CAMERA", "From Active Camera", "As the game shows them from the active camera (LODIn, LODOut). Press "
+                                         "the button after moving the camera")),
+        description="Which models of different viewing distances to show. Hidden objects are exported either way")
     line_thickness: FloatProperty(name="Line Thickness", default=0.2, min=0.01, soft_max=5.0, unit="LENGTH",
                                   update=_thickness, description="Display only")
     road_names: StringProperty(
@@ -616,10 +639,18 @@ class VIEW3D_PT_rf2_scene(Panel):
     def draw(self, context):
         st, col = context.scene.rf2_track_tools, self.layout.column(align=True)
         col.label(text="Show")
-        for p, there in (("nonrender", True), ("show_aiw", AI.collection()), ("show_cam", CAM.collection())):
+        for p, there in (("nonrender", True), ("show_aiw", AI.collection()), ("show_cam", CAM.collection()),
+                         ("billboards", BB.modifiers())):
             row = col.row(align=True)
             row.enabled = bool(there)
             row.prop(st, p, toggle=True, icon="HIDE_OFF" if getattr(st, p) else "HIDE_ON")
+        row = col.row(align=True)
+        if VIS.skipped(context.scene):
+            row.operator(VIS.RF2_OT_load_spectators.bl_idname, icon="IMPORT")
+        else:
+            row.enabled = any(o.get(VIS.SPECTATOR) for o in context.scene.objects)
+            row.prop(st, "crowd", toggle=True, icon="HIDE_OFF" if st.crowd else "HIDE_ON")
+        VIS.draw(self.layout, st, context.scene)
         self.layout.prop(st, "game_colors")
         SKY.draw(self.layout, st)
 
@@ -662,4 +693,4 @@ class VIEW3D_PT_rf2_rdtgen(Panel):
 
 
 props = (RF2TrackTools,)
-classes = (VIEW3D_PT_rf2_scene, EXPORT_OT_rf2_rdt, RF2_OT_rdtgen_names, VIEW3D_PT_rf2_rdtgen)
+classes = VIS.classes + (VIEW3D_PT_rf2_scene, EXPORT_OT_rf2_rdt, RF2_OT_rdtgen_names, VIEW3D_PT_rf2_rdtgen)

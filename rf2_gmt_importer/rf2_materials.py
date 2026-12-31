@@ -3,8 +3,9 @@
 
 This is an approximation for previewing - lighting, weather and RealRoad of the rF2 shaders
 cannot be reproduced. Albedo, normal map, roughness/specular values and the road details are
-connected, L2IBLTERRAIN has its complete texture blending; all other texture slots are added as
-labelled, unconnected image nodes with the correct UV channel and UV scale.
+connected, L2IBLTERRAIN has its complete texture blending, rf2_surface blends the maps of the standard and
+water shaders; all other texture slots are added as labelled, unconnected image nodes with the correct UV
+channel and UV scale.
 """
 
 import json
@@ -12,6 +13,8 @@ import os
 import re
 
 import bpy
+
+from . import rf2_billboard, rf2_surface
 
 UV_LAYER_NAMES = ("UV_A", "UV_B", "UV_C", "UV_D")
 ALBEDO_SLOTS = ("albedomap", "albedoroughmap", "albedoroughamap", "stex0", "diffusemap")
@@ -201,7 +204,7 @@ def tint_node(nt, color_out, rgb):
 
 def image_node_behind(sock):
     """The image node that feeds a colour socket, directly or through the road detail and tint nodes."""
-    for _ in range(6):
+    for _ in range(8):
         if sock is None or not sock.is_linked:
             return None
         n = sock.links[0].from_node
@@ -1111,6 +1114,8 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
     body = str(sh).upper() == BODY_SHADER
     grouped = TERRAIN_SLOTS if terrain else ROAD_SLOTS if road else BODY_SLOTS if body else ()
     slot_nodes, mix_b = {}, None
+    more = rf2_surface.SLOTS.get(str(sh).upper(), ())        # maps for rf2_surface
+    extra_maps = {}
     textures = [t for t in (mdef.get("textures") or []) if t.get("Texture") and not t.get("runtime")
                 and not t.get("inactive") and not str(t.get("Name", "")).startswith(":")]
     albedo = normal = None
@@ -1177,6 +1182,10 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
                 pass
         else:
             extra.append(node)
+            if sl in more and sl not in extra_maps:
+                extra_maps[sl] = node
+    surface = rf2_surface.Surface(nt, str(sh).upper(), preflags, cb, extra_maps, lambda k, s: _known(k, s)) \
+        if more else None
 
     if terrain and "albedoroughamap" in slot_nodes:
         _terrain_nodes(mat, bsdf, slot_nodes, mix_b, preflags, cb, flip_green)
@@ -1202,6 +1211,10 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
             rough_out = node.outputs["Alpha"]
         if rough_out is not None:
             links.new(rough_out, bsdf.inputs["Roughness"])
+        if surface and surface.shader in rf2_surface.PBR:
+            color = surface.color(color, node)
+            if "Base_Material" in cb:
+                surface.reflection(bsdf, node, rough_out is not None)
         color = classic_node(nt, color, sh, preflags)
         tint = albedo_tint(cb)
         if tint:
@@ -1250,8 +1263,23 @@ def build_material(mdef, finder, tex_exts, missing, flip_green=True, mat=None, r
         dec.inputs["Flip Green"].default_value = 1.0 if flip_green else 0.0
         links.new(color_out, dec.inputs["Color"])
         color_out = dec.outputs["Color"]
+
+        def decode(image):
+            d2 = nodes.new("ShaderNodeGroup")
+            d2.node_tree, d2.label, d2.location = dec.node_tree, dec.label, (-560, -420)
+            d2.inputs["Flip Green"].default_value = dec.inputs["Flip Green"].default_value
+            links.new(image.outputs["Color"], d2.inputs["Color"])
+            return d2.outputs["Color"]
+        if surface:
+            color_out = surface.water_normal(color_out, decode, albedo[0] if albedo else None) \
+                if surface.shader == rf2_surface.WATER else surface.normal(color_out, decode)
         links.new(color_out, nm.inputs["Color"])
         links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+    if albedo and bsdf and not glow and not rf2_billboard.is_billboard(mdef) and rf2_surface.is_foliage(
+            mdef.get("name") or mat.name, sh, json_cutout(mdef)):
+        rf2_surface.make_foliage(nt, bsdf, out)
+    if surface:
+        extra = [n for n in extra if n not in surface.used]
 
     if extra:
         frame = nodes.new("NodeFrame")

@@ -6,6 +6,7 @@ Blender add-on to **import and export** rFactor 2 tracks and cars directly, with
 - **SCN** (scene): import via SearchPath / Locations folder. Lossless export: only changes are patched into the original text.
 - **Material JSON** (MaterialPath, rF2 Material Editor): every field can be edited in Blender. Files are written in Material Editor format.
 - **AIW and CAM**: driving paths, track width, cut corridors and TV cameras are shown, edited and written back.
+- **Billboards and spectators** turn towards the camera like in the game. Session, circuit detail and viewing distance decide what is shown.
 - **Road details map (RDT)**: rubber and dust generated from the track, or tuned per material.
 - **Cars** (VEH, GEN): import with livery, export with new parts and new liveries.
 

@@ -24,7 +24,8 @@ def nonrender_collections():
 def is_nonrender(ob):
     """Invisible walls, timing lines and so on: Render=False in the SCN, or not rendered in Blender"""
     v = next((str(ob[k]) for k in ob.keys() if k.lower() in ("scn_render", "render")), "")
-    return v.strip().lower() in ("false", "0") or ob.hide_render or any(c.hide_render for c in ob.users_collection)
+    return v.strip().lower() in ("false", "0") or (
+        ob.hide_render and not ob.get("rf2_vis_hidden")) or any(c.hide_render for c in ob.users_collection)
 
 
 def to_blender(p):

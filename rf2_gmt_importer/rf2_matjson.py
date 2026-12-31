@@ -17,6 +17,7 @@ from bpy.types import Operator, Panel, PropertyGroup
 from . import rf2_jsonfmt as F
 from . import rf2_materials
 from . import rf2_shaders as SH
+from . import rf2_surface
 from . import gmt_format
 
 TEX_EXTS = (".dds", ".tga", ".png", ".bmp", ".jpg", ".jpeg")
@@ -218,7 +219,7 @@ def rebuild_preview(mat, scene=None, flip_green=True):
     args = (d, tex_finder_for(mat, scene), TEX_EXTS, missing, flip_green)
     opts = dict(frame=mat.rf2.preview_frame, **preview_options(scene))
     if mat.get("rf2_preview") and getattr(mat, "node_tree", None):
-        tmp = bpy.data.materials.new("rf2_preview_tmp")
+        tmp = bpy.data.materials.new(mat.name)          # (the name decides whether it is foliage)
         try:
             rf2_materials.build_material(*args, mat=tmp, **opts)
             done = _transfer(tmp.node_tree, mat.node_tree)
@@ -325,8 +326,13 @@ def apply_cutout_preview(mat, on):
     links = mat.node_tree.links
     for l in [l for l in links if l.to_socket == bsdf.inputs["Alpha"]]:
         links.remove(l)
+    leaf = rf2_surface.foliage_node(mat.node_tree)
+    for l in [l for l in links if leaf is not None and l.to_socket == leaf.inputs["Alpha"]]:
+        links.remove(l)
     if on and node is not None:
         links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
+        if leaf is not None:
+            links.new(node.outputs["Alpha"], leaf.inputs["Alpha"])
         if hasattr(mat, "surface_render_method"):
             mat.surface_render_method = "DITHERED"
 

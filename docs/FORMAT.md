@@ -71,6 +71,12 @@ Skinned meshes: u32 #23 = palette size, u32 #24 = palette offset (rel. +4). The 
 - Vertices with the same position, normal and UV but opposite tangents occur (billboards) and must stay separate.
 - Double sided cards are usually two triangles on the same three positions with opposite winding and normals. An importer that merges vertices by position must keep the two sides on separate vertices.
 
+**Billboards** (material flag `BILLBOARD` = `Default`, `Pointy` or `Cylindrical`; `@Undef` = none): all corners of a picture lie on the same point. The fourth UV set (`UV_D`) is not a texture coordinate but the distance of the corner to that point in metres, raw as stored (undo `1 − v` after an import). From the compiled vertex shader, in GMT space:
+- `t = normalize(camera − point)`, `right = normalize(t.z, 0, −t.x)`, `up = (0, 1, 0)`
+- `corner = point + right · u + up · v`
+- The lighting uses `t` as normal. `Pointy` bends it towards the edges of the picture (not shown by the add-on).
+
+
 ### 1.4 Triangle / collision table (32 bytes per triangle)
 `u16 i0,i1,i2` (**absolute** vertex indices = vstart + rel) · `u16 axis` · `u32 sectionIndex` · `u32 triangleIndex (global)` · `vec3 centroid` · `f32 radius` (largest distance centroid → corner).
 - `axis` = dominant axis of the plane normal: `2·argmax|n| + (n[axis] < 0)` → 0–5 = ±X, ±Y, ±Z.
@@ -156,6 +162,9 @@ In the SCN an instance references its animations with one line per animation: `A
 |---|---|---|
 | Object | `gmt_file`, `gmt_source`, `gmt_name`, `gmt_lod` | origin and header values of the GMT |
 | Object | `gmt_hash` | fingerprint (world positions, topology, corner normals, UVs, material assignment) = baseline for "Only Modified" |
+| Mesh | `rf2_billboard` (points), `rf2_bb_normal`, `rf2_bb_tangent`, `rf2_bb_binormal` (corners) | offsets for the display and the original frames of billboards for the export |
+| Object | `rf2_vis_hidden`, `rf2_spectator` | hidden by the panel "rF2 Scene" / spectator |
+| Scene | `rf2_skipped_spectators` | spectators left out by the import (JSON) |
 | Object | `rf2_import_name`, `scn_instance`, `scn_*` | name at import (for renames), SCN instance and its properties |
 | Material | `gmt_block` | original GMT material block (Base64) |
 | Material | `rf2_json`, `rf2_json_orig`, `rf2_json_hash`, `rf2_json_file` | current JSON, original text, baseline, path |

@@ -22,6 +22,11 @@ Everything below is in the sidebar of the 3D View (press **N**), in the tabs **r
 1. Import the track with *File → Import → rFactor 2 Scene (.scn)*. AIW and CAM lie next to the SCN and are loaded with it. Both can be switched off in the import dialog and loaded later from their panels.
 2. The panel **rF2 Scene** shows and hides the non-render objects, the AIW and the cameras with one click each. The same panel switches sky and sun on.
 
+3. **Session**, **Detail** and **Distance** in the same panel choose which objects are shown, like the game does with VisGroups and LODIn / LODOut. *From Active Camera* needs a click on the button next to it after you moved the camera.
+4. **Billboards** and **Spectators** can be hidden there as well. Billboards turn towards the active camera, not towards your view. If you switched off *Load Spectators* in the import dialog, the panel has a button to load them.
+
+Hidden objects are always exported too.
+
 ![rF2 Scene](images/panel_scene.jpg)
 
 ## AIW: driving paths, track width, cut corridors

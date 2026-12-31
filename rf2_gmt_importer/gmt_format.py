@@ -108,6 +108,7 @@ class GMTMesh:
         self.name = ""
         self.positions = None   # (n,3) float32
         self.normals = None     # (n,3) float32
+        self.tangents = self.binormals = None   # (n,3) float32, GMT space
         self.colors = None      # (n,4) float32 0..1 RGBA
         self.uvs = []           # list of (n,2) float32, V already flipped
         self.triangles = None   # (m,3) int32, absolute vertex indices
@@ -319,6 +320,7 @@ def parse_gmt(data):
     nrm /= ln[:, None]
     nrm[bad] = (0.0, 0.0, 1.0)
     mesh.normals = np.ascontiguousarray(nrm)
+    mesh.tangents, mesh.binormals = V["tan"].copy(), V["bin"].copy()
 
     col = V["col"].astype(np.float32) / 255.0          # B, G, R, A
     mesh.colors = np.ascontiguousarray(col[:, [2, 1, 0, 3]])

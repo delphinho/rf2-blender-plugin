@@ -15,7 +15,7 @@ from bpy.types import Operator
 
 from . import gmt_format as G
 from . import rf2_anim
-from . import rf2_materials, rf2_vehicle
+from . import rf2_billboard, rf2_materials, rf2_vehicle, rf2_visibility
 from . import rf2_matjson as MJ
 from . import rf2_scn
 
@@ -31,7 +31,19 @@ def _get_mesh(ob, depsgraph, apply_modifiers):
     """Return (mesh, cleanup_fn). Uses the evaluated mesh only when it differs."""
     # the rF2 skeleton (armature modifier) only animates: the GMT gets the undeformed bind pose
     mods = [m for m in ob.modifiers if m.type != "ARMATURE" and m.show_viewport]
-    if apply_modifiers and depsgraph is not None and mods:
+    pictures = [m for m in mods if rf2_billboard.is_modifier(m)]       # display only: the GMT gets the points
+    if apply_modifiers and depsgraph is not None and pictures and len(mods) > len(pictures):
+        for m in pictures:
+            m.show_viewport = False
+        try:
+            depsgraph.update()
+            me = bpy.data.meshes.new_from_object(ob.evaluated_get(depsgraph), preserve_all_data_layers=True,
+                                                 depsgraph=depsgraph)
+        finally:
+            for m in pictures:
+                m.show_viewport = True
+        return me, (lambda: bpy.data.meshes.remove(me))
+    if apply_modifiers and depsgraph is not None and len(mods) > len(pictures):
         ev = ob.evaluated_get(depsgraph)
         me = ev.to_mesh()
         return me, ev.to_mesh_clear
@@ -219,6 +231,7 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         skin = _vertex_skin(ob, me) if ob.get("gmt_bones") else None
         cols = _vertex_colors(me)
         nuv = max(1, len(w["uvs"]))
+        pics = rf2_billboard.frames(me)
     finally:
         cleanup()
 
@@ -231,6 +244,8 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         V = np.zeros(n, G.VERTEX_DTYPE)
         V["pos"] = _to_gmt(w["co"][w["loop_vi"][L]]).astype(np.float32)
         V["nrm"] = _to_gmt(w["cn"][L]).astype(np.float32)
+        if pics is not None:
+            V["nrm"][pics[0][L]] = pics[1][0][L][pics[0][L]]
         if skin is not None:
             V["unk"][:, 1:3] = skin[w["loop_vi"][L]].view("<u4").reshape(-1, 2)
         if cols is not None:
@@ -267,6 +282,9 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
             return a / l[:, None]
         ct = np.repeat(_nz(e1 * d2[:, 1, None] - e2 * d1[:, 1, None]), 3, axis=0)
         cb = np.repeat(_nz(e1 * d2[:, 0, None] - e2 * d1[:, 0, None]), 3, axis=0)
+        if pics is not None:                                 # corners on one point have no frame of their own
+            on = pics[0][L]
+            ct[on], cb[on] = pics[1][1][L][on], pics[1][2][L][on]
         # split vertices whose corners have opposite tangent frames (mirrored UVs, double sided
         # cards): label each corner relative to the first corner with the same attributes
         gkey = np.ascontiguousarray(V).view(np.dtype((np.void, V.dtype.itemsize))).ravel()
@@ -309,6 +327,10 @@ def object_to_sections(ob, depsgraph=None, apply_modifiers=True, relative=False)
         nrm = verts["nrm"].astype(np.float64)
         verts["tan"] = _orthonormal(tacc, nrm).astype(np.float32)
         verts["bin"] = _orthonormal(bacc, nrm).astype(np.float32)
+        if pics is not None:
+            c = L[first[order]]
+            on = pics[0][c]
+            verts["tan"][on], verts["bin"][on] = pics[1][1][c][on], pics[1][2][c][on]
         sections.append(G.GMTWriteSection(verts, idx, len(slots), palette))
         slots.append(slot)
     if not sections:
@@ -750,7 +772,7 @@ class EXPORT_OT_rf2_gmt(Operator):
         if self.scope == "SELECTED":
             obs = context.selected_objects
         elif self.scope == "VISIBLE":
-            obs = [o for o in context.view_layer.objects if o.visible_get()]
+            obs = [o for o in context.view_layer.objects if o.visible_get() or o.get(rf2_visibility.MARK)]
         else:
             obs = context.scene.objects
         if self.scope != "SELECTED" and context.scene.get("rf2_scn_text"):
@@ -762,6 +784,10 @@ class EXPORT_OT_rf2_gmt(Operator):
             shutil.copy2(path, path + ".bak")
 
     def execute(self, context):
+        with rf2_visibility.all_shown(context.scene):
+            return self._run(context)
+
+    def _run(self, context):
         scene = context.scene
         folder = bpy.path.abspath(self.directory) if self.directory else ""
         to_folder = self.target == "FOLDER"
