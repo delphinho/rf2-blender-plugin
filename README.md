@@ -19,7 +19,7 @@ Blender add-on to **import and export** rFactor 2 tracks and cars directly, with
 
 <sub>All pictures: track and cars imported with version 1.5.1, rendered in Blender with Cycles.</sub>
 
-📖 **How to edit and export AIW, CAM, RDT, materials, SCN, animations and cars: [docs/EDITING.md](docs/EDITING.md)**
+📖 **How to edit and export AIW, CAM, RDT, materials, SCN, animations and cars: [docs/EDITING.md](docs/EDITING.md)**, with pictures of all panels
 
 Tested with Blender 5.2 (works from 4.2). The GMT format is not officially documented; it was reverse engineered from real files, see [`docs/FORMAT.md`](docs/FORMAT.md).
 

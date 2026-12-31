@@ -28,6 +28,8 @@ Everything below is in the sidebar of the 3D View (press **N**), in the tabs **r
 
 Hidden objects are always exported too.
 
+<img src="images/panel_scene.png" width="300" alt="Panel rF2 Scene in the Blender sidebar">
+
 ![The same scene at 8:18, 13:00 and 17:30](images/time_of_day.jpg)
 
 *Sky and Sun with three different times. Place, date and start time come from the GDB file.*
@@ -38,11 +40,7 @@ Hidden objects are always exported too.
 
 *Fast path, left and right path and cut corridor. The lines are drawn thicker for this picture.*
 
-<details>
-<summary>Show the panel <i>rF2 AIW</i></summary>
-<br>
 <img src="images/panel_aiw.png" width="300" alt="Panel rF2 AIW in the Blender sidebar">
-</details>
 
 The AIW is shown as lines: waypoints, Fast Path, Left Path, Right Path, road width, cut corridor and collision, each with a left and right side where it applies. The screen symbol shows or hides a line, the pencil opens it for editing.
 
@@ -73,11 +71,7 @@ The AIW is shown as lines: waypoints, Fast Path, Left Path, Right Path, road wid
 
 ## CAM: TV cameras
 
-<details>
-<summary>Show the panel <i>rF2 Cameras (CAM)</i></summary>
-<br>
 <img src="images/panel_cam.png" width="300" alt="Panel rF2 Cameras (CAM) in the Blender sidebar">
-</details>
 
 Every TrackingCam and StaticCam is a Blender camera. A camera is active while the car is inside one of its **activation zones**, which are points with a radius.
 
@@ -101,11 +95,7 @@ Move the view to the place you want and click **Add Camera Here**. The settings 
 
 ![The same road without and with road details](images/road_details.jpg)
 
-<details>
-<summary>Show the panel <i>rF2 RDT Generator</i></summary>
-<br>
 <img src="images/panel_rdtgen.png" width="300" alt="Panel rF2 RDT Generator in the Blender sidebar">
-</details>
 
 **Create the map** with *rF2 RDT Generator*. The AIW must be loaded.
 1. Choose where the road width comes from: the visible road meshes or the AIW. Check the names of road and kerb objects.
@@ -113,11 +103,7 @@ Move the view to the place you want and click **Add Camera Here**. The settings 
 3. **Generate RDT** writes a DDS and can enter it in the road materials.
 4. Copy the DDS into a MAPs folder of the track and export the JSONs.
 
-<details>
-<summary>Show the panel <i>rF2 Road Details (RDT)</i></summary>
-<br>
 <img src="images/panel_rdt.png" width="300" alt="Panel rF2 Road Details (RDT) in the Blender sidebar">
-</details>
 
 **Tune the look** with *rF2 Road Details (RDT)*. It lists every material that uses the map, with dust strength, dust colour, rubber colour and pattern scale. Changes are visible at once and can be copied to all materials. Export the JSONs to use them in rF2.
 
@@ -125,10 +111,12 @@ Move the view to the place you want and click **Add Camera Here**. The settings 
 
 ![Car on the main straight with finished materials](images/car_pit_straight.jpg)
 
-<details>
-<summary>Show the panel <i>Track Materials</i></summary>
-<br>
 <img src="images/panel_track_materials.png" width="340" alt="Panel Track Materials in the Blender sidebar">
+
+<details>
+<summary>Show the whole panel</summary>
+<br>
+<img src="images/panel_track_materials_full.png" width="340" alt="Whole panel Track Materials">
 </details>
 
 The tab **rF2 Materials** has one panel for the track and one for cars. The page is laid out like rFactor 2's own Material Editor.
@@ -158,11 +146,7 @@ Sky, sun and the AIW and camera helpers are never written into the SCN.
 
 ![Car on the track](images/car_on_track.jpg)
 
-<details>
-<summary>Show the panel <i>rF2 Vehicle</i></summary>
-<br>
 <img src="images/panel_vehicle.png" width="300" alt="Panel rF2 Vehicle in the Blender sidebar">
-</details>
 
 1. *File → Import → rFactor 2 Vehicle (.veh / .gen)*. GMTs and textures must lie in folders; MAS archives are not opened. A VEH brings its livery along.
 2. Edit the parts as usual. For a new part, select it and click **Add Selected to Car**. Then choose its instance: `LFTIRE`, for example, turns with the wheel. LOD distance, shadow and reflections are set below.
@@ -175,10 +159,12 @@ Sky, sun and the AIW and camera helpers are never written into the SCN.
 
 By default this goes into a folder of your choice, with the subfolders of the car. Copy it over the car when you are happy with it.
 
-<details>
-<summary>Show the panel <i>Car Materials</i></summary>
-<br>
 <img src="images/panel_car_materials.png" width="340" alt="Panel Car Materials in the Blender sidebar">
+
+<details>
+<summary>Show the whole panel</summary>
+<br>
+<img src="images/panel_car_materials_full.png" width="340" alt="Whole panel Car Materials">
 </details>
 
 ![Two cars from behind](images/car_rear.jpg)
